@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: perfumer-studio
+    runtime: docker
+    plan: free
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: ALLOW_SELF_SIGNUP
+        value: true
+      - key: DAILY_BACKUP_ENABLED
+        value: true
+      - key: BACKUP_RETENTION_DAYS
+        value: 14
+      - key: SIGNUP_CAPTCHA_ENABLED
+        value: true
+      - key: SESSION_TIMEOUT_MINUTES
+        value: 60
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DEFAULT_ADMIN_USERNAME
+        value: admin
+      - key: DEFAULT_ADMIN_PASSWORD
+        sync: false
