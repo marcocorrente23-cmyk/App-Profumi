@@ -910,6 +910,9 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
         "prezzo": "costo_ml",
         "costo per ml": "costo_ml",
         "costo per ml eur": "costo_ml",
+        "costo ml": "costo_ml",
+        "costo ml eur": "costo_ml",
+        "costo per ml euro": "costo_ml",
         "description": "descrizione",
         "breve descrizione": "descrizione",
         "descrizione": "descrizione",
@@ -917,6 +920,7 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
         "bottle ml": "boccetta_ml",
         "bottle_ml": "boccetta_ml",
         "dimensione boccetta": "boccetta_ml",
+        "dimensione boccetta ml": "boccetta_ml",
         "stock ml": "giacenza_ml",
         "stock_ml": "giacenza_ml",
         "giacenza": "giacenza_ml",
@@ -1766,6 +1770,20 @@ def app() -> None:
         if import_view == "Catalogo":
             st.markdown("### Catalogo rapido")
             if not base_catalog.empty:
+                st.markdown("#### Rimuovi dal catalogo")
+                names_to_remove = st.multiselect(
+                    "Seleziona ingredienti da eliminare",
+                    options=sorted(base_catalog["nome"].astype(str).tolist()),
+                    key="catalog_remove_names",
+                )
+                if st.button("🗑️ Elimina selezionati", key="catalog_remove_btn", disabled=not names_to_remove):
+                    updated_catalog = base_catalog[~base_catalog["nome"].isin(names_to_remove)].copy()
+                    clean = normalize_columns(updated_catalog)
+                    st.session_state["ingredients"] = clean
+                    save_ingredients(clean)
+                    st.success(f"Eliminati {len(names_to_remove)} ingredienti dal catalogo.")
+                    st.rerun()
+
                 f1, f2, f3, f4 = st.columns([2, 1, 1, 1])
                 with f1:
                     card_search = st.text_input("Cerca ingredienti...", key="ingredient_cards_search")
@@ -1862,6 +1880,15 @@ def app() -> None:
                     st.success("Ingrediente aggiornato con successo.")
                     st.rerun()
 
+                if st.button("🗑️ Elimina ingrediente selezionato", key="single_ingredient_delete_btn"):
+                    updated_df = catalog_view.drop(columns=["stato", "residuo_percento"], errors="ignore")
+                    updated_df = updated_df[updated_df["nome"] != selected_edit_name].copy()
+                    clean = normalize_columns(updated_df)
+                    st.session_state["ingredients"] = clean
+                    save_ingredients(clean)
+                    st.success(f"Ingrediente '{selected_edit_name}' eliminato.")
+                    st.rerun()
+
                 with st.expander("Editor", expanded=True):
                     edited = st.data_editor(
                         catalog_view,
@@ -1887,6 +1914,7 @@ def app() -> None:
                     )
                 if st.button("Salva catalogo"):
                     clean = normalize_columns(edited)
+                    clean = clean[clean["nome"].astype(str).str.strip() != ""]
                     st.session_state["ingredients"] = clean
                     save_ingredients(clean)
                     st.success("Salvato.")
