@@ -1551,22 +1551,86 @@ def inject_modern_css() -> None:
         }
         html, body, .stApp {
             overscroll-behavior: none;
-            background: var(--bg);
+            background: radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent-a) 18%, transparent), transparent 30%),
+                        radial-gradient(circle at 88% 16%, color-mix(in srgb, var(--accent-b) 18%, transparent), transparent 32%),
+                        radial-gradient(circle at 50% 95%, color-mix(in srgb, var(--accent-c) 16%, transparent), transparent 36%),
+                        var(--bg);
+            background-attachment: fixed;
             color: var(--fg);
             user-select: none;
             -webkit-user-select: none;
         }
-        .block-container { padding-top: 1.0rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 1240px; }
-        .section-wrap {background:var(--section-soft); border:1px solid var(--card-border); border-radius:16px; padding:16px; margin:10px 0 14px 0; box-shadow:0 8px 24px rgba(15,23,42,.05);}
+        .stApp::before {
+            content:"";
+            position:fixed;
+            inset:0;
+            pointer-events:none;
+            z-index:0;
+            background-image: linear-gradient(transparent 97%, color-mix(in srgb, var(--accent-b) 10%, transparent) 100%);
+            background-size: 100% 28px;
+            opacity:.25;
+        }
+        .block-container { position:relative; z-index:1; padding-top: 1.0rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 1240px; }
+        .section-wrap {background:linear-gradient(140deg, color-mix(in srgb, var(--section-soft) 88%, transparent), color-mix(in srgb, var(--surface) 90%, var(--accent-a) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b)); border-radius:16px; padding:16px; margin:10px 0 14px 0; box-shadow:0 10px 30px rgba(15,23,42,.10); backdrop-filter: blur(2px);}
         .section-title {display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px; margin-bottom:8px; color:var(--fg);}
         .section-title .dot {width:10px; height:10px; border-radius:999px; background:linear-gradient(180deg,var(--accent-a),var(--accent-b));}
         .section-subtle {font-size:12px; color:var(--muted); margin-top:-4px; margin-bottom:10px;}
         .kpi-wrap [data-testid="stMetric"] {background:var(--surface); border:1px solid var(--card-border); border-radius:12px; padding:8px;}
         .divider-palette {height:3px; border-radius:999px; background:linear-gradient(90deg,var(--accent-a),var(--accent-b),var(--accent-c)); margin:6px 0 10px 0; opacity:.9;}
         .stButton button, .stTabs [role="tab"], [data-baseweb="select"] { user-select: none; -webkit-user-select: none; }
-        .stTabs [role="tablist"] {gap:8px;}
-        .stTabs [role="tab"] {background:var(--surface); border:1px solid var(--card-border); border-radius:10px; padding:.35rem .7rem;}
-        .stTabs [aria-selected="true"] {border-color:var(--accent-a); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent-a) 20%, transparent);}
+        .stTabs [role="tablist"] {
+            gap:10px;
+            background: color-mix(in srgb, var(--surface) 74%, transparent);
+            border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b));
+            padding:10px;
+            border-radius:14px;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 10px 28px rgba(15,23,42,.12);
+            backdrop-filter: blur(4px);
+        }
+        .stTabs [role="tab"] {
+            background:linear-gradient(145deg, color-mix(in srgb, var(--surface) 90%, transparent), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));
+            border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-a));
+            border-radius:12px;
+            padding:.42rem .86rem;
+            transition:all .2s ease;
+            color:#ffffff !important;
+        }
+        .stTabs [role="tab"] p { color:#ffffff !important; }
+        .stTabs [role="tab"]:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent-b) 55%, var(--card-border)); }
+        .stTabs [aria-selected="true"] {
+            background:linear-gradient(120deg, color-mix(in srgb, var(--accent-a) 28%, var(--surface)), color-mix(in srgb, var(--accent-b) 24%, var(--surface)));
+            border-color: #ffffff;
+            box-shadow:0 0 0 2px color-mix(in srgb, #ffffff 28%, transparent), 0 8px 24px rgba(79,70,229,.25);
+            color:#ffffff !important;
+        }
+        .stTabs [data-baseweb="tab-highlight"] { background:#ffffff !important; height:3px !important; border-radius:999px; }
+
+        .stTextInput > div > div,
+        .stNumberInput > div > div,
+        .stTextArea textarea,
+        .stSelectbox > div > div,
+        [data-baseweb="select"] > div,
+        .stMultiSelect > div > div {
+            background: color-mix(in srgb, var(--surface) 86%, var(--accent-a) 14%) !important;
+            border:1px solid color-mix(in srgb, var(--card-border) 70%, var(--accent-b)) !important;
+            color: var(--fg) !important;
+        }
+        .stDataFrame, [data-testid="stDataFrame"] {
+            border:1px solid color-mix(in srgb, var(--card-border) 70%, var(--accent-b));
+            border-radius:12px;
+            background: color-mix(in srgb, var(--surface) 92%, transparent);
+            overflow:hidden;
+        }
+        details[data-testid="stExpander"] {
+            background: linear-gradient(130deg, color-mix(in srgb, var(--surface) 90%, transparent), color-mix(in srgb, var(--surface) 84%, var(--accent-b) 16%));
+            border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-c));
+            border-radius:12px;
+        }
+        .stAlert {
+            border-radius:12px;
+            border:1px solid color-mix(in srgb, var(--card-border) 70%, var(--accent-b));
+            backdrop-filter: blur(3px);
+        }
         .selectable-text, .selectable-text * { user-select: text !important; -webkit-user-select: text !important; }
         .atelier-topbar {
             position: relative;
@@ -2219,45 +2283,40 @@ def app() -> None:
             key="accord_mode_radio",
         )
 
-        add_c1, add_c2, add_c3 = st.columns([3, 2, 1])
-        with add_c1:
-            selected_component = st.selectbox(
-                "Ingrediente da aggiungere",
-                options=["-- seleziona --"] + ingredient_options,
-                key="accord_select_ingredient",
-            )
         qty_label = "Parti per mille" if accord_mode == "Parti per mille" else ("ml" if accord_mode == "ml" else "g")
         step_value = 1.0 if accord_mode == "Parti per mille" else 0.1
-        with add_c2:
-            selected_qty = st.number_input(
-                f"Quantità ({qty_label})",
-                min_value=0.0,
-                step=step_value,
-                value=1.0 if accord_mode != "Parti per mille" else 10.0,
-                key=f"accord_add_qty_{accord_mode}",
-            )
-        with add_c3:
-            add_component_btn = st.button("➕ Aggiungi", key="accord_add_component_btn")
 
-        if add_component_btn:
-            if selected_component == "-- seleziona --":
+        st.markdown("#### Cerca e aggiungi ingrediente")
+        with st.form("accord_search_form", clear_on_submit=False):
+            search_c1, search_c2, search_c3 = st.columns([3, 2, 1])
+            with search_c1:
+                search_term_accord = st.text_input("Cerca ingrediente", key="accord_search_ingredient")
+            with search_c2:
+                options = ["-- seleziona --"] + [
+                    name for name in ingredient_options if not search_term_accord or search_term_accord.lower() in name.lower()
+                ]
+                selected_component = st.selectbox("Risultati", options=options, key="accord_select_ingredient")
+            with search_c3:
+                submit_add_from_search = st.form_submit_button("Aggiungi")
+
+        if submit_add_from_search:
+            picked_component = selected_component
+            if picked_component == "-- seleziona --" and len(options) > 1:
+                picked_component = options[1]
+            if picked_component == "-- seleziona --":
                 st.warning("Seleziona un ingrediente da aggiungere.")
-            elif float(selected_qty) <= 0:
-                st.warning("Inserisci una quantità > 0.")
             else:
-                found_index = next((idx for idx, item in enumerate(st.session_state["accord_recipe_items"]) if item.get("nome") == selected_component), None)
-                if found_index is None:
-                    row = catalog_df[catalog_df["nome"] == selected_component].iloc[0].to_dict()
-                    row["formula_input"] = float(selected_qty)
-                    st.session_state["accord_recipe_items"].append(row)
+                already = any(i.get("nome") == picked_component for i in st.session_state["accord_recipe_items"])
+                if already:
+                    st.info(f"{picked_component} è già nell'accordo.")
                 else:
-                    st.session_state["accord_recipe_items"][found_index]["formula_input"] = float(
-                        st.session_state["accord_recipe_items"][found_index].get("formula_input", 0.0)
-                    ) + float(selected_qty)
-                st.toast(f"{selected_component} aggiunto")
-                st.rerun()
+                    row = catalog_df[catalog_df["nome"] == picked_component].iloc[0].to_dict()
+                    row["formula_input"] = 0.0
+                    st.session_state["accord_recipe_items"].append(row)
+                    st.toast(f"{picked_component} aggiunto: imposta la quantità qui sotto")
+                    st.rerun()
 
-        st.markdown("#### Ingredienti selezionati")
+        st.markdown("#### Ingredienti selezionati (imposta quantità)")
         updated_accord_items = []
         for idx, item in enumerate(st.session_state.get("accord_recipe_items", [])):
             c1, c2, c3 = st.columns([3, 2, 1])
@@ -2459,8 +2518,7 @@ def app() -> None:
                         row = ingredients[ingredients["nome"] == first_match].iloc[0].to_dict()
                         row["formula_input"] = 0.0
                         st.session_state["recipe_items"].append(row)
-                        st.session_state["create_search_ingredient"] = ""
-                        st.toast(f"{first_match} aggiunto")
+                        st.toast(f"{first_match} aggiunto: imposta la quantità qui sotto")
                         st.rerun()
 
             options = filtered["nome"].tolist()
