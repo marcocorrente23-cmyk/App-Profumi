@@ -1612,7 +1612,7 @@ def inject_modern_css() -> None:
         [data-baseweb="select"] > div,
         .stMultiSelect > div > div {
             background: color-mix(in srgb, var(--surface) 86%, var(--accent-a) 14%) !important;
-            border:1px solid color-mix(in srgb, var(--card-border) 70%, var(--accent-b)) !important;
+            border:1px solid color-mix(in srgb, #ffffff 65%, var(--accent-b)) !important;
             color: var(--fg) !important;
         }
         .stDataFrame, [data-testid="stDataFrame"] {
@@ -1695,7 +1695,7 @@ def inject_modern_css() -> None:
         .fav-row:hover .fav-remove{opacity:1;}
         [data-testid="stVerticalBlock"] > div { animation: slidein .2s ease; }
         @keyframes slidein { from { transform: translateY(8px); opacity: .92; } to { transform: translateY(0); opacity: 1; } }
-        .auth-shell {position:relative;overflow:hidden;border:1px solid color-mix(in srgb, var(--accent-a) 24%, var(--card-border));border-radius:22px;padding:24px;background:linear-gradient(135deg,color-mix(in srgb, var(--surface) 92%, #111827), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));box-shadow:0 24px 60px rgba(15,23,42,.25);}
+        .auth-shell {position:relative;overflow:hidden;border:1px solid color-mix(in srgb, #ffffff 72%, var(--accent-a));border-radius:22px;padding:24px;background:linear-gradient(135deg,color-mix(in srgb, var(--surface) 92%, #111827), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));box-shadow:0 24px 60px rgba(15,23,42,.25);}
         .auth-shell::before {content:"";position:absolute;inset:0;background-image:linear-gradient(115deg, rgba(14,165,233,.14), rgba(79,70,229,.12), rgba(16,185,129,.12));pointer-events:none;}
         .auth-grid {display:grid;grid-template-columns:1.15fr .85fr;gap:20px;position:relative;z-index:1;}
         .auth-hero {position:relative;border-radius:16px;min-height:320px;padding:24px;overflow:hidden;border:1px solid color-mix(in srgb, var(--accent-b) 35%, transparent);background:linear-gradient(140deg, rgba(2,6,23,.6), rgba(15,23,42,.55)), url('https://images.unsplash.com/photo-1615634262417-99ba2f79d9f7?auto=format&fit=crop&w=1400&q=80') center/cover no-repeat;}
@@ -1704,7 +1704,7 @@ def inject_modern_css() -> None:
         .auth-chips {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
         .auth-chip {padding:6px 10px;border-radius:999px;border:1px solid rgba(191,219,254,.45);background:rgba(15,23,42,.36);color:#e2e8f0;font-size:12px;backdrop-filter: blur(4px);}
         .auth-pulse {position:absolute;right:20px;bottom:20px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.5),rgba(79,70,229,.12) 55%,transparent 70%);animation:pulseGlow 4s ease-in-out infinite;}
-        .auth-panel {position:relative;z-index:1;background:color-mix(in srgb, var(--surface) 88%, #0b1020);border:1px solid var(--card-border);border-radius:16px;padding:16px;}
+        .auth-panel {position:relative;z-index:1;background:color-mix(in srgb, var(--surface) 88%, #0b1020);border:1px solid color-mix(in srgb, #ffffff 60%, var(--card-border));border-radius:16px;padding:16px;}
         .auth-panel h4 {margin:0 0 6px 0;}
         .auth-sub {color:var(--muted);font-size:13px;margin-bottom:8px;}
         @keyframes pulseGlow {0%,100%{transform:scale(1);opacity:.7;}50%{transform:scale(1.12);opacity:1;}}
@@ -2099,18 +2099,25 @@ def app() -> None:
             st.markdown("### Catalogo rapido")
             if not base_catalog.empty:
                 st.markdown("#### Rimuovi dal catalogo")
-                names_to_remove = st.multiselect(
-                    "Seleziona ingredienti da eliminare",
-                    options=sorted(base_catalog["nome"].astype(str).tolist()),
-                    key="catalog_remove_names",
-                )
-                if st.button("🗑️ Elimina selezionati", key="catalog_remove_btn", disabled=not names_to_remove):
-                    updated_catalog = base_catalog[~base_catalog["nome"].isin(names_to_remove)].copy()
-                    clean = normalize_columns(updated_catalog)
-                    st.session_state["ingredients"] = clean
-                    save_ingredients(clean)
-                    st.success(f"Eliminati {len(names_to_remove)} ingredienti dal catalogo.")
-                    st.rerun()
+                with st.form("catalog_bulk_delete_form", clear_on_submit=False):
+                    names_to_remove = st.multiselect(
+                        "Seleziona ingredienti da eliminare",
+                        options=sorted(base_catalog["nome"].astype(str).tolist()),
+                        key="catalog_remove_names",
+                    )
+                    confirm_catalog_delete = st.checkbox("Confermo eliminazione selezionati", key="confirm_catalog_delete")
+                    submit_catalog_delete = st.form_submit_button("🗑️ Elimina selezionati", disabled=not names_to_remove)
+
+                if submit_catalog_delete:
+                    if not confirm_catalog_delete:
+                        st.warning("Conferma richiesta per eliminare gli ingredienti selezionati.")
+                    else:
+                        updated_catalog = base_catalog[~base_catalog["nome"].isin(names_to_remove)].copy()
+                        clean = normalize_columns(updated_catalog)
+                        st.session_state["ingredients"] = clean
+                        save_ingredients(clean)
+                        st.success(f"Eliminati {len(names_to_remove)} ingredienti dal catalogo.")
+                        st.rerun()
 
                 f1, f2, f3, f4 = st.columns([2, 1, 1, 1])
                 with f1:
@@ -2208,14 +2215,24 @@ def app() -> None:
                     st.success("Ingrediente aggiornato con successo.")
                     st.rerun()
 
-                if st.button("🗑️ Elimina ingrediente selezionato", key="single_ingredient_delete_btn"):
-                    updated_df = catalog_view.drop(columns=["stato", "residuo_percento"], errors="ignore")
-                    updated_df = updated_df[updated_df["nome"] != selected_edit_name].copy()
-                    clean = normalize_columns(updated_df)
-                    st.session_state["ingredients"] = clean
-                    save_ingredients(clean)
-                    st.success(f"Ingrediente '{selected_edit_name}' eliminato.")
-                    st.rerun()
+                with st.form("single_ingredient_delete_form", clear_on_submit=False):
+                    confirm_single_delete = st.checkbox(
+                        f"Confermo eliminazione ingrediente: {selected_edit_name}",
+                        key="confirm_single_ingredient_delete",
+                    )
+                    submit_single_delete = st.form_submit_button("🗑️ Elimina ingrediente selezionato")
+
+                if submit_single_delete:
+                    if not confirm_single_delete:
+                        st.warning("Conferma richiesta per eliminare l'ingrediente selezionato.")
+                    else:
+                        updated_df = catalog_view.drop(columns=["stato", "residuo_percento"], errors="ignore")
+                        updated_df = updated_df[updated_df["nome"] != selected_edit_name].copy()
+                        clean = normalize_columns(updated_df)
+                        st.session_state["ingredients"] = clean
+                        save_ingredients(clean)
+                        st.success(f"Ingrediente '{selected_edit_name}' eliminato.")
+                        st.rerun()
 
                 with st.expander("Editor", expanded=True):
                     edited = st.data_editor(
@@ -2453,17 +2470,173 @@ def app() -> None:
                 )
             st.dataframe(pd.DataFrame(accord_rows), use_container_width=True, hide_index=True)
 
-            remove_name = st.selectbox(
-                "Elimina accordo",
+            detail_name = st.selectbox(
+                "Apri dettaglio accordo",
                 options=[a.get("nome", "") for a in accordi],
-                key="delete_accord_name",
+                key="detail_accord_name",
             )
-            if st.button("🗑️ Elimina accordo", key="delete_accord_btn"):
-                updated = [a for a in accordi if a.get("nome", "") != remove_name]
-                st.session_state["accords"] = updated
-                save_accords(updated, current_user)
-                st.success("Accordo eliminato.")
-                st.rerun()
+            selected_accord = next((a for a in accordi if a.get("nome", "") == detail_name), None)
+            if selected_accord:
+                st.caption(
+                    f"Nota {selected_accord.get('nota_olfattiva','-')} · Famiglia {selected_accord.get('famiglia_olfattiva','-')} · Diluizione {float(selected_accord.get('diluizione_percent',100.0)):.0f}%"
+                )
+                comp_df = pd.DataFrame(selected_accord.get("ingredienti", []))
+                if not comp_df.empty:
+                    if "percentuale" not in comp_df.columns:
+                        total_comp_ml = float(comp_df.get("ml", pd.Series(dtype=float)).sum())
+                        comp_df["percentuale"] = (comp_df["ml"] / total_comp_ml * 100.0) if total_comp_ml > 0 else 0.0
+                    show_cols = [c for c in ["nome", "ml", "percentuale", "inci", "cas_number", "ifra_categoria", "max_ifra_percent"] if c in comp_df.columns]
+                    with st.expander("Composizione accordo", expanded=True):
+                        st.dataframe(comp_df[show_cols], use_container_width=True, hide_index=True)
+                else:
+                    st.info("Questo accordo non contiene componenti salvati.")
+
+                st.markdown("#### Modifica accordo selezionato")
+                edit_accord_cols = ["nome", "ml", "inci", "cas_number", "ifra_categoria", "max_ifra_percent", "allergene_ue"]
+                editable_comp = comp_df.copy() if not comp_df.empty else pd.DataFrame(columns=edit_accord_cols)
+                for col in edit_accord_cols:
+                    if col not in editable_comp.columns:
+                        editable_comp[col] = "" if col in {"nome", "inci", "cas_number", "ifra_categoria"} else 0.0
+                editable_comp["ml"] = pd.to_numeric(editable_comp["ml"], errors="coerce").fillna(0.0)
+                editable_comp["max_ifra_percent"] = pd.to_numeric(editable_comp["max_ifra_percent"], errors="coerce").fillna(0.0)
+                editable_comp["allergene_ue"] = editable_comp["allergene_ue"].astype(bool)
+
+                em1, em2, em3 = st.columns(3)
+                with em1:
+                    edit_accord_name = st.text_input("Nome accordo (modifica)", value=str(selected_accord.get("nome", "")), key=f"edit_accord_name_{detail_name}")
+                    edit_accord_note = st.selectbox(
+                        "Nota (modifica)",
+                        NOTE_OPTIONS,
+                        index=NOTE_OPTIONS.index(str(selected_accord.get("nota_olfattiva", "cuore"))) if str(selected_accord.get("nota_olfattiva", "cuore")) in NOTE_OPTIONS else NOTE_OPTIONS.index("cuore"),
+                        key=f"edit_accord_note_{detail_name}",
+                    )
+                with em2:
+                    edit_accord_family = st.selectbox(
+                        "Famiglia (modifica)",
+                        OLFAMILY_OPTIONS,
+                        index=OLFAMILY_OPTIONS.index(str(selected_accord.get("famiglia_olfattiva", "Aromatica"))) if str(selected_accord.get("famiglia_olfattiva", "Aromatica")) in OLFAMILY_OPTIONS else OLFAMILY_OPTIONS.index("Aromatica"),
+                        key=f"edit_accord_family_{detail_name}",
+                    )
+                    edit_accord_dilution = st.number_input(
+                        "Diluizione % (modifica)",
+                        min_value=1.0,
+                        max_value=100.0,
+                        value=float(selected_accord.get("diluizione_percent", 100.0)),
+                        step=1.0,
+                        key=f"edit_accord_dilution_{detail_name}",
+                    )
+                with em3:
+                    edit_accord_desc = st.text_area(
+                        "Descrizione (modifica)",
+                        value=str(selected_accord.get("descrizione", "")),
+                        height=90,
+                        key=f"edit_accord_desc_{detail_name}",
+                    )
+
+                edited_comp_df = st.data_editor(
+                    editable_comp[edit_accord_cols],
+                    num_rows="dynamic",
+                    use_container_width=True,
+                    column_config={
+                        "nome": st.column_config.TextColumn("Ingrediente"),
+                        "ml": st.column_config.NumberColumn("ml", min_value=0.0, step=0.1),
+                        "inci": st.column_config.TextColumn("INCI"),
+                        "cas_number": st.column_config.TextColumn("CAS"),
+                        "ifra_categoria": st.column_config.SelectboxColumn("IFRA", options=IFRA_CATEGORY_OPTIONS),
+                        "max_ifra_percent": st.column_config.NumberColumn("Max IFRA %", min_value=0.0, step=0.1),
+                        "allergene_ue": st.column_config.CheckboxColumn("Allergene UE"),
+                    },
+                    key=f"edit_accord_components_{detail_name}",
+                )
+
+                with st.form(f"save_accord_edit_form_{detail_name}", clear_on_submit=False):
+                    confirm_edit_accord = st.checkbox("Confermo salvataggio modifiche accordo", key=f"confirm_edit_accord_{detail_name}")
+                    submit_edit_accord = st.form_submit_button("💾 Salva modifiche accordo")
+
+                if submit_edit_accord:
+                    if not confirm_edit_accord:
+                        st.warning("Conferma richiesta per salvare le modifiche dell'accordo.")
+                    elif not edit_accord_name.strip():
+                        st.error("Il nome accordo non può essere vuoto.")
+                    else:
+                        existing_names = {a.get("nome", "").strip().lower() for a in accordi if a.get("nome", "") != selected_accord.get("nome", "")}
+                        if edit_accord_name.strip().lower() in existing_names:
+                            st.error("Esiste già un altro accordo con questo nome.")
+                        else:
+                            work_df = edited_comp_df.copy()
+                            work_df["nome"] = work_df["nome"].astype(str).str.strip()
+                            work_df["ml"] = pd.to_numeric(work_df["ml"], errors="coerce").fillna(0.0)
+                            work_df = work_df[(work_df["nome"] != "") & (work_df["ml"] > 0)].copy()
+                            if work_df.empty:
+                                st.error("Inserisci almeno un componente con quantità > 0.")
+                            else:
+                                total_ml = float(work_df["ml"].sum())
+                                work_df["percentuale"] = (work_df["ml"] / total_ml) * 100.0
+
+                                catalog_cost = catalog_df[["nome", "costo_ml"]].copy() if not catalog_df.empty else pd.DataFrame(columns=["nome", "costo_ml"])
+                                catalog_cost["nome"] = catalog_cost["nome"].astype(str).str.strip()
+                                cost_map = {r["nome"]: float(r["costo_ml"]) for _, r in catalog_cost.iterrows() if str(r["nome"]).strip() != ""}
+                                total_cost = 0.0
+                                comp_rows = []
+                                for _, crow in work_df.iterrows():
+                                    c_name = str(crow.get("nome", "")).strip()
+                                    c_ml = float(crow.get("ml", 0.0))
+                                    c_cost_ml = float(cost_map.get(c_name, 0.0))
+                                    total_cost += c_ml * c_cost_ml
+                                    comp_rows.append(
+                                        {
+                                            "nome": c_name,
+                                            "ml": c_ml,
+                                            "percentuale": float(crow.get("percentuale", 0.0)),
+                                            "inci": str(crow.get("inci", "")).strip(),
+                                            "cas_number": str(crow.get("cas_number", "")).strip(),
+                                            "allergene_ue": bool(crow.get("allergene_ue", False)),
+                                            "ifra_categoria": str(crow.get("ifra_categoria", "N/D") or "N/D"),
+                                            "max_ifra_percent": float(crow.get("max_ifra_percent", 0.0) or 0.0),
+                                        }
+                                    )
+
+                                concentrate_cost_ml = total_cost / total_ml if total_ml > 0 else 0.0
+                                updated_accord = {
+                                    **selected_accord,
+                                    "nome": edit_accord_name.strip(),
+                                    "nota_olfattiva": edit_accord_note,
+                                    "famiglia_olfattiva": edit_accord_family,
+                                    "diluizione_percent": float(edit_accord_dilution),
+                                    "descrizione": edit_accord_desc.strip(),
+                                    "costo_ml": float(concentrate_cost_ml * (float(edit_accord_dilution) / 100.0)),
+                                    "ingredienti": comp_rows,
+                                }
+
+                                updated_accordi = []
+                                for item in accordi:
+                                    if item.get("nome", "") == selected_accord.get("nome", ""):
+                                        updated_accordi.append(updated_accord)
+                                    else:
+                                        updated_accordi.append(item)
+                                st.session_state["accords"] = updated_accordi
+                                save_accords(updated_accordi, current_user)
+                                st.success("Accordo aggiornato con successo.")
+                                st.rerun()
+
+            with st.form("delete_accord_form", clear_on_submit=False):
+                remove_name = st.selectbox(
+                    "Elimina accordo",
+                    options=[a.get("nome", "") for a in accordi],
+                    key="delete_accord_name",
+                )
+                confirm_delete_accord = st.checkbox("Confermo eliminazione accordo", key="confirm_delete_accord")
+                delete_accord_submit = st.form_submit_button("🗑️ Elimina accordo")
+
+            if delete_accord_submit:
+                if not confirm_delete_accord:
+                    st.warning("Conferma l'eliminazione per procedere.")
+                else:
+                    updated = [a for a in accordi if a.get("nome", "") != remove_name]
+                    st.session_state["accords"] = updated
+                    save_accords(updated, current_user)
+                    st.success("Accordo eliminato.")
+                    st.rerun()
         section_footer()
 
     with tab_create:
@@ -2830,16 +3003,25 @@ def app() -> None:
                                 key="download_saved_selected_pdf",
                             )
                     with action_c2:
-                        if st.button("Elimina", key="delete_selected_fragrance"):
-                            deleted_df = pd.DataFrame(selected.get("ingredienti", []))
-                            if not deleted_df.empty and "ml" in deleted_df.columns:
-                                restored_catalog = restore_inventory(normalize_columns(st.session_state["ingredients"]), deleted_df)
-                                st.session_state["ingredients"] = restored_catalog
-                                save_ingredients(restored_catalog)
-                            st.session_state["fragrances"].pop(selected_idx)
-                            save_fragrances(st.session_state["fragrances"])
-                            st.success("Fragranza eliminata e inventario ripristinato.")
-                            st.rerun()
+                        with st.form(f"delete_selected_fragrance_form_{selected_idx}", clear_on_submit=False):
+                            confirm_delete_selected_fragrance = st.checkbox(
+                                "Confermo eliminazione fragranza", key=f"confirm_delete_selected_fragrance_{selected_idx}"
+                            )
+                            submit_delete_selected_fragrance = st.form_submit_button("Elimina")
+
+                        if submit_delete_selected_fragrance:
+                            if not confirm_delete_selected_fragrance:
+                                st.warning("Conferma richiesta per eliminare la fragranza.")
+                            else:
+                                deleted_df = pd.DataFrame(selected.get("ingredienti", []))
+                                if not deleted_df.empty and "ml" in deleted_df.columns:
+                                    restored_catalog = restore_inventory(normalize_columns(st.session_state["ingredients"]), deleted_df)
+                                    st.session_state["ingredients"] = restored_catalog
+                                    save_ingredients(restored_catalog)
+                                st.session_state["fragrances"].pop(selected_idx)
+                                save_fragrances(st.session_state["fragrances"])
+                                st.success("Fragranza eliminata e inventario ripristinato.")
+                                st.rerun()
         section_footer()
 
     with tab_favorites:
@@ -2913,16 +3095,29 @@ def app() -> None:
                         unsafe_allow_html=True,
                     )
                 with rc2:
-                    if st.button("🗑️", key=f"remove_fav_btn_{real_idx}"):
-                        vault_data = st.session_state.get("vault_data", _vault_default())
-                        fav_list = list(vault_data.get("favorites", []))
-                        if 0 <= real_idx < len(fav_list):
-                            fav_list.pop(real_idx)
-                            vault_data["favorites"] = fav_list
-                            st.session_state["vault_data"] = vault_data
-                            passphrase = st.session_state.get("vault_passphrase", "")
-                            if passphrase:
-                                save_encrypted_vault(vault_data, passphrase, current_username())
+                    pending_idx = st.session_state.get("pending_fav_delete_idx", None)
+                    if pending_idx == real_idx:
+                        cdel1, cdel2 = st.columns(2)
+                        with cdel1:
+                            if st.button("✅", key=f"confirm_remove_fav_btn_{real_idx}"):
+                                vault_data = st.session_state.get("vault_data", _vault_default())
+                                fav_list = list(vault_data.get("favorites", []))
+                                if 0 <= real_idx < len(fav_list):
+                                    fav_list.pop(real_idx)
+                                    vault_data["favorites"] = fav_list
+                                    st.session_state["vault_data"] = vault_data
+                                    passphrase = st.session_state.get("vault_passphrase", "")
+                                    if passphrase:
+                                        save_encrypted_vault(vault_data, passphrase, current_username())
+                                st.session_state["pending_fav_delete_idx"] = None
+                                st.rerun()
+                        with cdel2:
+                            if st.button("❌", key=f"cancel_remove_fav_btn_{real_idx}"):
+                                st.session_state["pending_fav_delete_idx"] = None
+                                st.rerun()
+                    else:
+                        if st.button("🗑️", key=f"remove_fav_btn_{real_idx}"):
+                            st.session_state["pending_fav_delete_idx"] = real_idx
                             st.rerun()
         section_footer()
 
@@ -3014,11 +3209,18 @@ def app() -> None:
                     mime="application/pdf",
                     key=f"download_{selected_pdf_name}",
                 )
-                if st.button("Elimina report", key="delete_selected_report"):
-                    delete_report(selected_pdf_name)
-                    st.success("Report eliminato.")
-                    st.info("Inventario invariato: la creazione/eliminazione report non modifica più le scorte.")
-                    st.rerun()
+                with st.form("delete_selected_report_form", clear_on_submit=False):
+                    confirm_delete_report = st.checkbox("Confermo eliminazione report", key="confirm_delete_report")
+                    submit_delete_report = st.form_submit_button("Elimina report")
+
+                if submit_delete_report:
+                    if not confirm_delete_report:
+                        st.warning("Conferma richiesta per eliminare il report.")
+                    else:
+                        delete_report(selected_pdf_name)
+                        st.success("Report eliminato.")
+                        st.info("Inventario invariato: la creazione/eliminazione report non modifica più le scorte.")
+                        st.rerun()
         section_footer()
 
 
