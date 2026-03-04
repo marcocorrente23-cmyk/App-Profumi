@@ -1016,10 +1016,25 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
         "breve descrizione": "descrizione",
         "descrizione": "descrizione",
         "boccetta": "boccetta_ml",
+        "boccetta ml": "boccetta_ml",
+        "boccetta in ml": "boccetta_ml",
         "bottle ml": "boccetta_ml",
         "bottle_ml": "boccetta_ml",
+        "bottle size": "boccetta_ml",
+        "bottle size ml": "boccetta_ml",
         "dimensione boccetta": "boccetta_ml",
         "dimensione boccetta ml": "boccetta_ml",
+        "dimensione flacone": "boccetta_ml",
+        "dimensione flacone ml": "boccetta_ml",
+        "dimensione bottiglia": "boccetta_ml",
+        "dimensione bottiglia ml": "boccetta_ml",
+        "capacita boccetta": "boccetta_ml",
+        "capacita flacone": "boccetta_ml",
+        "capacita bottiglia": "boccetta_ml",
+        "capacita": "boccetta_ml",
+        "capacity": "boccetta_ml",
+        "volume flacone": "boccetta_ml",
+        "volume bottiglia": "boccetta_ml",
         "stock ml": "giacenza_ml",
         "stock_ml": "giacenza_ml",
         "giacenza": "giacenza_ml",
@@ -1060,13 +1075,22 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
             return "boccetta_ml"
         if {"quantita", "boccetta"}.issubset(tokens):
             return "boccetta_ml"
+        bottle_tokens = {"boccetta", "flacone", "bottiglia", "bottle"}
+        size_tokens = {"dimensione", "capacita", "capacity", "quantita", "volume", "size"}
+        if bottle_tokens.intersection(tokens) and (size_tokens.intersection(tokens) or "ml" in tokens):
+            return "boccetta_ml"
         if ("flacone" in tokens or "bottiglia" in tokens) and "ml" in tokens:
             return "boccetta_ml"
         return normalized_name
 
-    renamed = {
-        c: _infer_column(_normalize_header_name(str(c))) for c in df.columns
-    }
+    canonical_columns = set(INGREDIENT_COLUMNS)
+    renamed = {}
+    for col in df.columns:
+        col_name = str(col)
+        if col_name in canonical_columns:
+            renamed[col] = col_name
+            continue
+        renamed[col] = _infer_column(_normalize_header_name(col_name))
     df = df.rename(columns=renamed)
 
     for col in [
@@ -1180,7 +1204,8 @@ def stock_percent(row: pd.Series) -> int:
 
 def restore_inventory(ingredients_df: pd.DataFrame, recipe_df: pd.DataFrame) -> pd.DataFrame:
     updated_catalog = ingredients_df.copy()
-    for _, row in recipe_df.iterrows():
+    recipe_for_stock = expand_accords_in_recipe(recipe_df)
+    for _, row in recipe_for_stock.iterrows():
         mask = updated_catalog["nome"] == row["nome"]
         updated_catalog.loc[mask, "giacenza_ml"] = updated_catalog.loc[mask, "giacenza_ml"] + float(row.get("ml", 0.0))
     updated_catalog["stato"] = updated_catalog.apply(stock_badge, axis=1)
@@ -2429,7 +2454,12 @@ def app() -> None:
                 )
 
                 if st.button("Salva"):
-                    rows = recipe[
+                    rows = recipe.copy()
+                    if "componenti_accordo" not in rows.columns:
+                        rows["componenti_accordo"] = [[] for _ in range(len(rows))]
+                    if "diluizione_percent" not in rows.columns:
+                        rows["diluizione_percent"] = 100.0
+                    rows = rows[
                         [
                             "nome",
                             "tipo",
@@ -2444,6 +2474,8 @@ def app() -> None:
                             "ml",
                             "drops",
                             "costo_totale_eur",
+                            "componenti_accordo",
+                            "diluizione_percent",
                         ]
                     ].copy()
                     payload = {
