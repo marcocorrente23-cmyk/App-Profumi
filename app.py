@@ -2482,12 +2482,34 @@ def app() -> None:
                 )
                 comp_df = pd.DataFrame(selected_accord.get("ingredienti", []))
                 if not comp_df.empty:
+                    comp_df["ml"] = pd.to_numeric(comp_df["ml"] if "ml" in comp_df.columns else 0.0, errors="coerce")
+                    comp_df["ml"] = comp_df["ml"].fillna(0.0)
                     if "percentuale" not in comp_df.columns:
-                        total_comp_ml = float(comp_df.get("ml", pd.Series(dtype=float)).sum())
+                        total_comp_ml = float(comp_df["ml"].sum())
                         comp_df["percentuale"] = (comp_df["ml"] / total_comp_ml * 100.0) if total_comp_ml > 0 else 0.0
-                    show_cols = [c for c in ["nome", "ml", "percentuale", "inci", "cas_number", "ifra_categoria", "max_ifra_percent"] if c in comp_df.columns]
+                    comp_df["percentuale"] = pd.to_numeric(comp_df.get("percentuale", 0.0), errors="coerce").fillna(0.0)
+                    comp_df["parti_per_mille"] = comp_df["percentuale"] * 10.0
+                    comp_df["g"] = comp_df["ml"]
+
+                    display_df = comp_df.copy()
+                    display_df = display_df.rename(
+                        columns={
+                            "nome": "Ingrediente",
+                            "parti_per_mille": "Parti per 1000",
+                            "ml": "ml",
+                            "g": "g",
+                            "percentuale": "%",
+                            "inci": "INCI",
+                            "cas_number": "CAS",
+                            "ifra_categoria": "IFRA",
+                            "max_ifra_percent": "Max IFRA %",
+                        }
+                    )
+                    show_cols = [
+                        c for c in ["Ingrediente", "Parti per 1000", "ml", "g", "%", "INCI", "CAS", "IFRA", "Max IFRA %"] if c in display_df.columns
+                    ]
                     with st.expander("Composizione accordo", expanded=True):
-                        st.dataframe(comp_df[show_cols], use_container_width=True, hide_index=True)
+                        st.dataframe(display_df[show_cols], use_container_width=True, hide_index=True)
                 else:
                     st.info("Questo accordo non contiene componenti salvati.")
 
