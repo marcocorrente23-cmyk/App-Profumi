@@ -314,12 +314,14 @@ def _unlock_file(handle) -> None:
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def read_json_locked(path: Path, default):
+def read_json_locked(path: Path, default, *, fail_on_cloud_error: bool = False):
     if _is_cloud_backend():
         try:
             return _supabase_read_json(path, default)
         except Exception as exc:
             logger.warning("Lettura cloud fallita per %s: %s", path, exc)
+            if fail_on_cloud_error:
+                raise
             return default
     lock_path = Path(str(path) + ".lock")
     handle = _locked_file(lock_path)
@@ -382,6 +384,7 @@ def get_user_storage_paths(username: str | None = None) -> dict[str, Path]:
 def _vault_default() -> dict:
     return {
         "ingredients": [],
+        "accords": [],
         "fragrances": [],
         "favorites": [],
         "company_profile": {
@@ -552,6 +555,94 @@ def save_ingredients(df: pd.DataFrame, username: str | None = None) -> None:
         save_encrypted_vault(vault_data, passphrase, username)
 
 
+def load_accords(username: str | None = None) -> list[dict]:
+    vault_data = st.session_state.get("vault_data", _vault_default())
+    data = vault_data.get("accords", [])
+    if isinstance(data, list):
+        return data
+    return []
+
+
+def save_accords(items: list[dict], username: str | None = None) -> None:
+    vault_data = st.session_state.get("vault_data", _vault_default())
+    vault_data["accords"] = items
+    st.session_state["vault_data"] = vault_data
+    passphrase = st.session_state.get("vault_passphrase", "")
+    if passphrase:
+        save_encrypted_vault(vault_data, passphrase, username)
+
+
+def accords_to_ingredient_df(accords: list[dict]) -> pd.DataFrame:
+    rows = []
+    for a in accords:
+        components = a.get("ingredienti", []) if isinstance(a.get("ingredienti", []), list) else []
+        max_ifra_values = [
+            float(c.get("max_ifra_percent", 0.0) or 0.0)
+            for c in components
+            if float(c.get("max_ifra_percent", 0.0) or 0.0) > 0
+        ]
+        rows.append(
+            {
+                "nome": a.get("nome", "").strip(),
+                "tipo": "accordo",
+                "costo_ml": float(a.get("costo_ml", 0.0)),
+                "descrizione": a.get("descrizione", ""),
+                "boccetta_ml": 0.0,
+                "giacenza_ml": 999999.0,
+                "nota_olfattiva": a.get("nota_olfattiva", "cuore"),
+                "famiglia_olfattiva": a.get("famiglia_olfattiva", "Aromatica"),
+                "inci": " + ".join(sorted({str(c.get("inci", "")).strip() for c in components if str(c.get("inci", "")).strip()})),
+                "cas_number": " + ".join(sorted({str(c.get("cas_number", "")).strip() for c in components if str(c.get("cas_number", "")).strip()})),
+                "allergene_ue": any(bool(c.get("allergene_ue", False)) for c in components),
+                "ifra_categoria": "miscela",
+                "max_ifra_percent": min(max_ifra_values) if max_ifra_values else 0.0,
+                "componenti_accordo": components,
+                "diluizione_percent": float(a.get("diluizione_percent", 100.0)),
+            }
+        )
+    if not rows:
+        return pd.DataFrame(columns=INGREDIENT_COLUMNS)
+    accords_df = normalize_columns(pd.DataFrame(rows))
+    accords_df["componenti_accordo"] = [row.get("componenti_accordo", []) for row in rows]
+    accords_df["diluizione_percent"] = [float(row.get("diluizione_percent", 100.0)) for row in rows]
+    return accords_df
+
+
+def expand_accords_in_recipe(recipe_df: pd.DataFrame) -> pd.DataFrame:
+    if recipe_df.empty:
+        return recipe_df.copy()
+
+    expanded_rows: list[dict] = []
+    for _, row in recipe_df.iterrows():
+        row_data = row.to_dict()
+        is_accord = str(row_data.get("tipo", "")).strip().lower() == "accordo"
+        components = row_data.get("componenti_accordo", [])
+        if not is_accord or not isinstance(components, list) or not components:
+            expanded_rows.append(row_data)
+            continue
+
+        accord_ml = float(row_data.get("ml", 0.0) or 0.0)
+        accord_ppm = float(row_data.get("parti_per_mille", 0.0) or 0.0)
+        dilution_factor = max(0.0, min(1.0, float(row_data.get("diluizione_percent", 100.0) or 100.0) / 100.0))
+        for comp in components:
+            ratio = float(comp.get("percentuale", 0.0) or 0.0) / 100.0
+            if ratio <= 0:
+                continue
+            comp_row = dict(row_data)
+            comp_row["nome"] = str(comp.get("nome", "")).strip()
+            comp_row["tipo"] = "olio essenziale"
+            comp_row["ml"] = accord_ml * dilution_factor * ratio
+            comp_row["parti_per_mille"] = accord_ppm * dilution_factor * ratio
+            comp_row["inci"] = str(comp.get("inci", "")).strip()
+            comp_row["cas_number"] = str(comp.get("cas_number", "")).strip()
+            comp_row["allergene_ue"] = bool(comp.get("allergene_ue", False))
+            comp_row["ifra_categoria"] = str(comp.get("ifra_categoria", "N/D") or "N/D")
+            comp_row["max_ifra_percent"] = float(comp.get("max_ifra_percent", 0.0) or 0.0)
+            expanded_rows.append(comp_row)
+
+    return pd.DataFrame(expanded_rows)
+
+
 def load_fragrances(username: str | None = None) -> list[dict]:
     vault_data = st.session_state.get("vault_data", _vault_default())
     data = vault_data.get("fragrances", [])
@@ -622,7 +713,15 @@ def save_users(items: list[dict]) -> None:
 
 
 def ensure_default_admin() -> bool:
-    users = load_users()
+    try:
+        users = read_json_locked(USERS_FILE, [], fail_on_cloud_error=True)
+    except Exception as exc:
+        logger.error("Bootstrap admin saltato: impossibile leggere utenti da storage: %s", exc)
+        return False
+
+    if not isinstance(users, list):
+        users = []
+
     if users:
         return True
 
@@ -951,8 +1050,22 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
         "max ifra percent": "max_ifra_percent",
         "max_ifra_percent": "max_ifra_percent",
     }
+    def _infer_column(normalized_name: str) -> str:
+        if normalized_name in rename_map:
+            return rename_map[normalized_name]
+        tokens = set(normalized_name.split())
+        if "costo" in tokens and "ml" in tokens:
+            return "costo_ml"
+        if {"dimensione", "boccetta"}.issubset(tokens):
+            return "boccetta_ml"
+        if {"quantita", "boccetta"}.issubset(tokens):
+            return "boccetta_ml"
+        if ("flacone" in tokens or "bottiglia" in tokens) and "ml" in tokens:
+            return "boccetta_ml"
+        return normalized_name
+
     renamed = {
-        c: rename_map.get(_normalize_header_name(str(c)), _normalize_header_name(str(c))) for c in df.columns
+        c: _infer_column(_normalize_header_name(str(c))) for c in df.columns
     }
     df = df.rename(columns=renamed)
 
@@ -1076,7 +1189,8 @@ def restore_inventory(ingredients_df: pd.DataFrame, recipe_df: pd.DataFrame) -> 
 
 def deduct_inventory(ingredients_df: pd.DataFrame, recipe_df: pd.DataFrame) -> pd.DataFrame:
     updated_catalog = ingredients_df.copy()
-    for _, row in recipe_df.iterrows():
+    recipe_for_stock = expand_accords_in_recipe(recipe_df)
+    for _, row in recipe_for_stock.iterrows():
         mask = updated_catalog["nome"] == row["nome"]
         updated_catalog.loc[mask, "giacenza_ml"] = (
             updated_catalog.loc[mask, "giacenza_ml"] - row["ml"]
@@ -1140,6 +1254,7 @@ def build_pdf_report(
         Paragraph(f"Data: {datetime.now().strftime('%d/%m/%Y %H:%M')}", styles["Normal"]),
         Paragraph(f"Utente: {created_by or '-'}", styles["Normal"]),
         Paragraph(f"Volume finale: {total_ml:.2f} ml", styles["Normal"]),
+        Paragraph(f"Peso finale stimato: {total_ml:.2f} g", styles["Normal"]),
         Paragraph(f"Costo totale: € {total_cost:.2f}", styles["Normal"]),
         Paragraph(f"Unità formula esportata: {export_unit}", styles["Normal"]),
         Spacer(1, 0.2 * cm),
@@ -1183,6 +1298,17 @@ def build_pdf_report(
                     row["tipo"],
                     f"{row['ml']:.2f}",
                     f"{row['drops']:.1f}",
+                    f"{row['costo_totale_eur']:.2f}",
+                ]
+            )
+    elif export_unit == "g":
+        table_data = [["Ingrediente", "Tipo", "g", "Costo €"]]
+        for _, row in recipe_df.iterrows():
+            table_data.append(
+                [
+                    row["nome"],
+                    row["tipo"],
+                    f"{row['ml']:.2f}",
                     f"{row['costo_totale_eur']:.2f}",
                 ]
             )
@@ -1243,12 +1369,14 @@ def create_pie_figure(recipe_df: pd.DataFrame, mode: str):
 
 
 def create_note_bar_figure(recipe_df: pd.DataFrame):
+    recipe_df = recipe_df.copy()
     if "nota_olfattiva" not in recipe_df.columns:
-        recipe_df = recipe_df.copy()
         recipe_df["nota_olfattiva"] = "cuore"
     if "ml" not in recipe_df.columns:
-        recipe_df = recipe_df.copy()
         recipe_df["ml"] = 0.0
+    recipe_df = recipe_df[recipe_df["nota_olfattiva"].astype(str).str.lower() != "n/d"]
+    if recipe_df.empty:
+        recipe_df = pd.DataFrame({"nota_olfattiva": ["testa", "cuore", "fondo"], "ml": [0.0, 0.0, 0.0]})
     note_df = recipe_df.groupby("nota_olfattiva", as_index=False)["ml"].sum()
     note_df["nota_olfattiva"] = pd.Categorical(
         note_df["nota_olfattiva"], categories=NOTE_OPTIONS, ordered=True
@@ -1270,12 +1398,14 @@ def create_note_bar_figure(recipe_df: pd.DataFrame):
 
 
 def create_family_bar_figure(recipe_df: pd.DataFrame):
+    recipe_df = recipe_df.copy()
     if "famiglia_olfattiva" not in recipe_df.columns:
-        recipe_df = recipe_df.copy()
         recipe_df["famiglia_olfattiva"] = "Aromatica"
     if "ml" not in recipe_df.columns:
-        recipe_df = recipe_df.copy()
         recipe_df["ml"] = 0.0
+    recipe_df = recipe_df[recipe_df["famiglia_olfattiva"].astype(str).str.lower() != "n/d"]
+    if recipe_df.empty:
+        recipe_df = pd.DataFrame({"famiglia_olfattiva": ["Aromatica"], "ml": [0.0]})
     fam_df = recipe_df.groupby("famiglia_olfattiva", as_index=False)["ml"].sum()
     fam_df["famiglia_olfattiva"] = fam_df["famiglia_olfattiva"].where(
         fam_df["famiglia_olfattiva"].isin(OLFAMILY_OPTIONS), "Aromatica"
@@ -1333,7 +1463,7 @@ def inject_modern_css() -> None:
             --surface: #ffffff;
             --muted: #6b7280;
             --card-border: #dbe2f0;
-            --topbar: linear-gradient(90deg,#ffffff,#f4f7ff);
+            --topbar: radial-gradient(120% 180% at 0% 0%, #ffffff 0%, #f3f7ff 40%, #eef6ff 100%);
             --bottomnav: #ffffff;
             --accent-a: #4f46e5;
             --accent-b: #0ea5e9;
@@ -1347,7 +1477,7 @@ def inject_modern_css() -> None:
                 --surface: #151b2b;
                 --muted: #9ca3af;
                 --card-border: #2d3650;
-                --topbar: linear-gradient(90deg,#151b2b,#1f2840);
+                --topbar: radial-gradient(120% 180% at 0% 0%, #1b2236 0%, #1b2744 45%, #162338 100%);
                 --bottomnav: #151b2b;
                 --accent-a: #818cf8;
                 --accent-b: #38bdf8;
@@ -1375,14 +1505,52 @@ def inject_modern_css() -> None:
         .stTabs [aria-selected="true"] {border-color:var(--accent-a); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent-a) 20%, transparent);}
         .selectable-text, .selectable-text * { user-select: text !important; -webkit-user-select: text !important; }
         .atelier-topbar {
+            position: relative;
+            overflow: hidden;
             background: var(--topbar);
-            border: 1px solid #2e3138; border-radius: 14px; padding: 12px 18px;
-            display:flex; align-items:center; gap:12px; margin-bottom: 18px;
+            border: 1px solid color-mix(in srgb, var(--accent-b) 35%, var(--card-border));
+            border-radius: 18px;
+            padding: 16px 20px;
+            display:flex; align-items:center; gap:14px; margin-bottom: 18px;
+            box-shadow: 0 14px 28px rgba(15,23,42,.18), inset 0 1px 0 rgba(255,255,255,.45);
+        }
+        .atelier-topbar::before {
+            content:"";
+            position:absolute;
+            inset:-35% -10% auto auto;
+            width:340px;
+            height:340px;
+            border-radius:50%;
+            background: radial-gradient(circle, rgba(79,70,229,.26), rgba(14,165,233,.14) 55%, transparent 70%);
+            pointer-events:none;
+        }
+        .atelier-topbar::after {
+            content:"";
+            position:absolute;
+            inset:auto auto -45% -8%;
+            width:300px;
+            height:300px;
+            border-radius:50%;
+            background: radial-gradient(circle, rgba(16,185,129,.18), transparent 70%);
+            pointer-events:none;
         }
         .atelier-logo {
-            width:40px; height:40px; border-radius:999px; background:#c89562;
-            color:white; display:flex; align-items:center; justify-content:center; font-size:20px;
+            width:48px;
+            height:48px;
+            border-radius:14px;
+            background: linear-gradient(135deg,#4f46e5,#0ea5e9 55%,#10b981);
+            color:white;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            font-size:24px;
+            font-weight:700;
+            box-shadow: 0 8px 18px rgba(79,70,229,.35);
+            z-index:1;
         }
+        .atelier-brand { z-index:1; }
+        .atelier-brand-title { font-size:34px; font-weight:800; line-height:1; letter-spacing:.2px; }
+        .atelier-brand-subtitle { color: var(--muted); font-size:18px; }
         .atelier-card {
             background: var(--surface); color:var(--fg); border-radius:12px; padding:10px; border:1px solid var(--card-border);
             margin-bottom: 8px;
@@ -1460,7 +1628,7 @@ def low_stock_items(df: pd.DataFrame, threshold: float = 0.2) -> pd.DataFrame:
 def build_regulatory_check(recipe_df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     if recipe_df.empty:
         return pd.DataFrame(), []
-    local = recipe_df.copy()
+    local = expand_accords_in_recipe(recipe_df)
     if "parti_per_mille" not in local.columns and "ml" in local.columns:
         total_ml = float(local["ml"].sum())
         local["parti_per_mille"] = (local["ml"] / total_ml * 1000.0) if total_ml > 0 else 0.0
@@ -1536,7 +1704,7 @@ def section_footer() -> None:
 
 
 def app() -> None:
-    st.set_page_config(page_title="Perfumer Studio", layout="wide")
+    st.set_page_config(page_title="Evanthè", layout="wide")
     admin_ready = ensure_default_admin()
     inject_modern_css()
     inject_mobile_bootstrap()
@@ -1562,10 +1730,10 @@ def app() -> None:
         st.markdown(
             """
             <div class='atelier-topbar'>
-                <div class='atelier-logo'>◌</div>
-                <div>
-                    <div style='font-size:36px;font-weight:700;line-height:1'>Atelier</div>
-                    <div style='color:#b3b8c2'>Perfumer Studio</div>
+                <div class='atelier-logo'>E</div>
+                <div class='atelier-brand'>
+                    <div class='atelier-brand-title'>Evanthè</div>
+                    <div class='atelier-brand-subtitle'>Perfumer House</div>
                 </div>
             </div>
             """,
@@ -1590,10 +1758,10 @@ def app() -> None:
         st.markdown(
             """
             <div class='atelier-topbar'>
-                <div class='atelier-logo'>◌</div>
-                <div>
-                    <div style='font-size:36px;font-weight:700;line-height:1'>Atelier</div>
-                    <div style='color:#b3b8c2'>Perfumer Studio</div>
+                <div class='atelier-logo'>E</div>
+                <div class='atelier-brand'>
+                    <div class='atelier-brand-title'>Evanthè</div>
+                    <div class='atelier-brand-subtitle'>Perfumer House</div>
                 </div>
             </div>
             """,
@@ -1627,6 +1795,7 @@ def app() -> None:
 
     if st.session_state.get("loaded_for_user") != current_user:
         st.session_state["ingredients"] = load_ingredients(current_user)
+        st.session_state["accords"] = load_accords(current_user)
         st.session_state["fragrances"] = load_fragrances(current_user)
         st.session_state["recipe_items"] = []
         st.session_state["loaded_for_user"] = current_user
@@ -1634,15 +1803,18 @@ def app() -> None:
         st.session_state["ingredients"] = load_ingredients(current_user)
     if "fragrances" not in st.session_state:
         st.session_state["fragrances"] = load_fragrances(current_user)
+    if "accords" not in st.session_state:
+        st.session_state["accords"] = load_accords(current_user)
     if "recipe_items" not in st.session_state:
         st.session_state["recipe_items"] = []
 
     catalog_df = normalize_columns(st.session_state.get("ingredients", pd.DataFrame(columns=INGREDIENT_COLUMNS)))
+    accords_list = st.session_state.get("accords", [])
     fragrances_list = st.session_state.get("fragrances", [])
     reports_cache = list_reports()
 
-    tab_dashboard, tab_import, tab_create, tab_fragrances, tab_archive, tab_normative, tab_settings, tab_favorites = st.tabs(
-        ["Dashboard", "Ingredienti", "Crea Profumo", "Le mie fragranze", "Report PDF", "Normative", "Impostazioni", "Preferiti"]
+    tab_dashboard, tab_import, tab_accords, tab_create, tab_fragrances, tab_archive, tab_normative, tab_settings, tab_favorites = st.tabs(
+        ["Dashboard", "Ingredienti", "Accordi", "Crea Profumo", "Le mie fragranze", "Report PDF", "Normative", "Impostazioni", "Preferiti"]
     )
 
     with tab_dashboard:
@@ -1651,18 +1823,20 @@ def app() -> None:
         st.subheader("✨ Dashboard")
         low_stock_df = low_stock_items(catalog_df)
 
-        k1, k2, k3, k4, k5 = st.columns(5)
+        k1, k2, k3, k4, k5, k6 = st.columns(6)
         k1.metric("Ingredienti", str(len(catalog_df)))
         k2.metric("Scorte critiche", str(len(low_stock_df)))
-        k3.metric("Fragranze", str(len(fragrances_list)))
-        k4.metric("Report", str(len(reports_cache)))
-        k5.metric("Valore stock", f"€ {compute_catalog_value(catalog_df):.2f}")
+        k3.metric("Accordi", str(len(accords_list)))
+        k4.metric("Fragranze", str(len(fragrances_list)))
+        k5.metric("Report", str(len(reports_cache)))
+        k6.metric("Valore stock", f"€ {compute_catalog_value(catalog_df):.2f}")
         st.markdown("</div>", unsafe_allow_html=True)
 
         q1, q2, q3 = st.columns([1,1,2])
         with q1:
             if st.button("↻ Aggiorna tutto", key="refresh_all_dashboard"):
                 st.session_state["ingredients"] = load_ingredients(current_user)
+                st.session_state["accords"] = load_accords(current_user)
                 st.session_state["fragrances"] = load_fragrances(current_user)
                 st.rerun()
         with q2:
@@ -1687,6 +1861,15 @@ def app() -> None:
                 st.markdown(f"- **{item.get('nome_fragranza','Senza nome')}** · {item.get('data','-')} · € {float(item.get('costo_totale_eur',0.0)):.2f}")
         else:
             st.info("Nessuna fragranza salvata.")
+
+        st.markdown("### Accordi")
+        if accords_list:
+            for item in list(reversed(accords_list[-3:])):
+                st.markdown(
+                    f"- **{item.get('nome','Accordo')}** · {item.get('nota_olfattiva','-')} · {item.get('famiglia_olfattiva','-')} · diluizione {float(item.get('diluizione_percent',100.0)):.0f}%"
+                )
+        else:
+            st.info("Nessun accordo salvato.")
         section_footer()
 
     with tab_import:
@@ -1921,16 +2104,152 @@ def app() -> None:
                     st.rerun()
         section_footer()
 
+    with tab_accords:
+        section_header("🧩 Accordi", "Crea e salva accordi riutilizzabili nelle tue fragranze")
+        st.subheader("🧩 Accordi")
+
+        if st.button("↻ Aggiorna", key="refresh_accords"):
+            st.session_state["accords"] = load_accords(current_user)
+            st.rerun()
+
+        accordi = list(st.session_state.get("accords", []))
+        ingredient_options = sorted(catalog_df["nome"].astype(str).tolist())
+
+        with st.form("create_accord_form", clear_on_submit=True):
+            st.markdown("### Nuovo accordo")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                accord_name = st.text_input("Nome accordo")
+                accord_note = st.selectbox("Nota", NOTE_OPTIONS, index=1)
+            with c2:
+                accord_family = st.selectbox("Famiglia", OLFAMILY_OPTIONS, index=11)
+                dilution_pct = st.number_input("Diluizione %", min_value=1.0, max_value=100.0, value=100.0, step=1.0)
+            with c3:
+                accord_desc = st.text_area("Descrizione", height=80)
+
+            selected_components = st.multiselect(
+                "Ingredienti dell'accordo",
+                options=ingredient_options,
+                key="accord_component_multiselect",
+            )
+
+            component_qty: dict[str, float] = {}
+            if selected_components:
+                st.markdown("#### Quantità componenti (ml)")
+                comp_cols = st.columns(2)
+                for idx, comp_name in enumerate(selected_components):
+                    with comp_cols[idx % 2]:
+                        component_qty[comp_name] = st.number_input(
+                            f"ml - {comp_name}",
+                            min_value=0.0,
+                            step=0.1,
+                            value=1.0,
+                            key=f"accord_qty_{comp_name}",
+                        )
+
+            save_accord_btn = st.form_submit_button("Salva accordo")
+
+        if save_accord_btn:
+            if not accord_name.strip():
+                st.error("Inserisci il nome dell'accordo.")
+            elif not selected_components:
+                st.error("Seleziona almeno un ingrediente.")
+            else:
+                comp_rows = []
+                comp_total_ml = 0.0
+                comp_total_cost = 0.0
+                for comp_name in selected_components:
+                    qty = float(component_qty.get(comp_name, 0.0))
+                    if qty <= 0:
+                        continue
+                    ing_row = catalog_df[catalog_df["nome"] == comp_name]
+                    if ing_row.empty:
+                        continue
+                    ing_cost_ml = float(ing_row.iloc[0].get("costo_ml", 0.0))
+                    ing_data = ing_row.iloc[0]
+                    comp_total_ml += qty
+                    comp_total_cost += qty * ing_cost_ml
+                    comp_rows.append(
+                        {
+                            "nome": comp_name,
+                            "ml": qty,
+                            "inci": str(ing_data.get("inci", "")).strip(),
+                            "cas_number": str(ing_data.get("cas_number", "")).strip(),
+                            "allergene_ue": bool(ing_data.get("allergene_ue", False)),
+                            "ifra_categoria": str(ing_data.get("ifra_categoria", "N/D") or "N/D"),
+                            "max_ifra_percent": float(ing_data.get("max_ifra_percent", 0.0) or 0.0),
+                        }
+                    )
+
+                if comp_total_ml <= 0:
+                    st.error("Inserisci quantità > 0 per almeno un ingrediente.")
+                else:
+                    for row in comp_rows:
+                        row["percentuale"] = (row["ml"] / comp_total_ml) * 100.0
+                    concentrate_cost_ml = comp_total_cost / comp_total_ml if comp_total_ml > 0 else 0.0
+                    accord_cost_ml = concentrate_cost_ml * (float(dilution_pct) / 100.0)
+
+                    new_accord = {
+                        "nome": accord_name.strip(),
+                        "nota_olfattiva": accord_note,
+                        "famiglia_olfattiva": accord_family,
+                        "diluizione_percent": float(dilution_pct),
+                        "descrizione": accord_desc.strip(),
+                        "costo_ml": float(accord_cost_ml),
+                        "ingredienti": comp_rows,
+                        "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                    }
+
+                    accordi = [a for a in accordi if a.get("nome", "").strip().lower() != accord_name.strip().lower()]
+                    accordi.append(new_accord)
+                    st.session_state["accords"] = accordi
+                    save_accords(accordi, current_user)
+                    st.success("Accordo salvato.")
+                    st.rerun()
+
+        st.markdown("### Accordi salvati")
+        if not accordi:
+            st.info("Non hai ancora creato accordi.")
+        else:
+            accord_rows = []
+            for a in accordi:
+                accord_rows.append(
+                    {
+                        "Nome": a.get("nome", ""),
+                        "Nota": a.get("nota_olfattiva", "-"),
+                        "Famiglia": a.get("famiglia_olfattiva", "-"),
+                        "Diluizione %": float(a.get("diluizione_percent", 100.0)),
+                        "Costo/ml": float(a.get("costo_ml", 0.0)),
+                        "Componenti": len(a.get("ingredienti", [])),
+                    }
+                )
+            st.dataframe(pd.DataFrame(accord_rows), use_container_width=True, hide_index=True)
+
+            remove_name = st.selectbox(
+                "Elimina accordo",
+                options=[a.get("nome", "") for a in accordi],
+                key="delete_accord_name",
+            )
+            if st.button("🗑️ Elimina accordo", key="delete_accord_btn"):
+                updated = [a for a in accordi if a.get("nome", "") != remove_name]
+                st.session_state["accords"] = updated
+                save_accords(updated, current_user)
+                st.success("Accordo eliminato.")
+                st.rerun()
+        section_footer()
+
     with tab_create:
         section_header("🎯 Crea Profumo", "Componi formula, controlla bilanciamento e genera report")
         st.subheader("🎯 Creazione fragranza")
-        ingredients = catalog_df.copy()
+        accord_catalog_df = accords_to_ingredient_df(st.session_state.get("accords", []))
+        ingredients = pd.concat([catalog_df.copy(), accord_catalog_df], ignore_index=True)
+        ingredients = ingredients.drop_duplicates(subset=["nome"], keep="last")
         if ingredients.empty:
             st.info("Importa prima almeno un ingrediente nella sezione Ingredienti.")
         else:
             mode = st.radio(
                 "Unità di inserimento formula",
-                options=["Parti per mille", "ml"],
+                options=["Parti per mille", "ml", "g"],
                 horizontal=True,
             )
 
@@ -1940,13 +2259,16 @@ def app() -> None:
             ]
 
             st.markdown("### Cerca ingrediente")
-            cflt1, cflt2, cflt3 = st.columns([2,1,1])
-            with cflt1:
-                search_term = st.text_input("Cerca ingrediente", key="create_search_ingredient")
-            with cflt2:
-                fam_filter_create = st.selectbox("Famiglia", ["Tutte"] + sorted(ingredients["famiglia_olfattiva"].dropna().unique().tolist()), key="create_family_filter")
-            with cflt3:
-                note_filter_create = st.selectbox("Nota", ["Tutte"] + sorted(ingredients["nota_olfattiva"].dropna().unique().tolist()), key="create_note_filter")
+            with st.form("create_search_form", clear_on_submit=False):
+                cflt1, cflt2, cflt3, cflt4 = st.columns([2, 1, 1, 1])
+                with cflt1:
+                    search_term = st.text_input("Cerca ingrediente", key="create_search_ingredient")
+                with cflt2:
+                    fam_filter_create = st.selectbox("Famiglia", ["Tutte"] + sorted(ingredients["famiglia_olfattiva"].dropna().unique().tolist()), key="create_family_filter")
+                with cflt3:
+                    note_filter_create = st.selectbox("Nota", ["Tutte"] + sorted(ingredients["nota_olfattiva"].dropna().unique().tolist()), key="create_note_filter")
+                with cflt4:
+                    submit_search_add = st.form_submit_button("Aggiungi ricerca")
 
             filtered = ingredients.copy()
             if search_term:
@@ -1955,6 +2277,22 @@ def app() -> None:
                 filtered = filtered[filtered["famiglia_olfattiva"] == fam_filter_create]
             if note_filter_create != "Tutte":
                 filtered = filtered[filtered["nota_olfattiva"] == note_filter_create]
+
+            if submit_search_add:
+                if filtered.empty:
+                    st.warning("Nessun ingrediente trovato con questi filtri.")
+                else:
+                    first_match = filtered.iloc[0]["nome"]
+                    already = any(i.get("nome") == first_match for i in st.session_state["recipe_items"])
+                    if already:
+                        st.info(f"{first_match} è già in formula.")
+                    else:
+                        row = ingredients[ingredients["nome"] == first_match].iloc[0].to_dict()
+                        row["formula_input"] = 0.0
+                        st.session_state["recipe_items"].append(row)
+                        st.session_state["create_search_ingredient"] = ""
+                        st.toast(f"{first_match} aggiunto")
+                        st.rerun()
 
             options = filtered["nome"].tolist()
             selected_to_add = st.selectbox(
@@ -1972,7 +2310,8 @@ def app() -> None:
                     st.rerun()
 
             st.markdown("### Ingredienti selezionati")
-            qty_label = "Parti per mille" if mode == "Parti per mille" else "ml"
+            qty_label = "Parti per mille" if mode == "Parti per mille" else ("ml" if mode == "ml" else "g")
+            step_value = 1.0 if mode == "Parti per mille" else 0.1
             updated_items = []
             for idx, item in enumerate(st.session_state.get("recipe_items", [])):
                 c1, c2, c3 = st.columns([3, 2, 1])
@@ -1984,7 +2323,7 @@ def app() -> None:
                     qty = st.number_input(
                         f"{qty_label} ({item['nome']})",
                         min_value=0.0,
-                        step=1.0 if mode == "Parti per mille" else 0.1,
+                        step=step_value,
                         value=float(item.get("formula_input", 0.0)),
                         key=f"formula_qty_{idx}_{mode}",
                     )
@@ -2029,7 +2368,8 @@ def app() -> None:
                 final_ml = float(recipe["formula_input"].sum()) if not recipe.empty else 0.0
                 c1, c2 = st.columns([1, 1])
                 with c1:
-                    st.metric("Totale formula", f"{final_ml:.2f} ml")
+                    unit_txt = "ml" if mode == "ml" else "g"
+                    st.metric("Totale formula", f"{final_ml:.2f} {unit_txt}")
                 with c2:
                     if final_ml <= 0:
                         st.warning("Inserisci quantità > 0.")
@@ -2043,7 +2383,7 @@ def app() -> None:
                 recipe["drops"] = recipe["ml"] / DROP_ML
                 recipe["costo_totale_eur"] = recipe["ml"] * recipe["costo_ml"]
 
-                pie_fig = create_pie_figure(recipe, mode)
+                pie_fig = create_pie_figure(recipe, mode if mode in ["Parti per mille", "ml"] else "ml")
                 st.plotly_chart(pie_fig, use_container_width=True, key="create_pie_chart")
 
                 st.markdown("### Riepilogo")
@@ -2052,7 +2392,8 @@ def app() -> None:
 
                 m1, m2, m3 = st.columns(3)
                 m1.metric("Ingredienti", str(len(recipe)))
-                m2.metric("Totale", f"{final_ml:.2f} ml")
+                unit_txt = "ml" if mode != "g" else "g"
+                m2.metric("Totale", f"{final_ml:.2f} {unit_txt}")
                 m3.metric("Costo", f"€ {recipe['costo_totale_eur'].sum():.2f}")
 
                 with st.expander("Dettaglio", expanded=False):
@@ -2125,7 +2466,7 @@ def app() -> None:
 
                 export_unit = st.selectbox(
                     "Unità report",
-                    options=["Entrambe", "Parti per mille", "ml"],
+                    options=["Entrambe", "Parti per mille", "ml", "g"],
                     index=0,
                 )
 
@@ -2159,142 +2500,112 @@ def app() -> None:
         section_footer()
 
     with tab_fragrances:
-        section_header("📚 Le mie fragranze", "Elenco ordinato e dettaglio su selezione")
+        section_header("📚 Le mie fragranze", "Elenco ordinato e dettaglio in due viste semplici")
         st.subheader("📚 Le mie fragranze")
         if st.button("↻ Aggiorna", key="refresh_fragrances"):
             st.session_state["fragrances"] = load_fragrances(current_user)
             st.rerun()
+
         fragrances = st.session_state.get("fragrances", [])
         if not fragrances:
             st.info("Non hai ancora salvato fragranze.")
         else:
-            options = [
-                f"{item.get('nome_fragranza', 'Fragranza')}"
-                for item in fragrances
-            ]
-            params = st.query_params
-            route_idx = params.get("frag")
-            if isinstance(route_idx, list):
-                route_idx = route_idx[0] if route_idx else None
-            labels_with_empty = ["-- Seleziona --"] + options
-            select_index = 0
-            if route_idx is not None:
-                try:
-                    select_index = max(1, min(int(route_idx) + 1, len(labels_with_empty) - 1))
-                except ValueError:
-                    select_index = 0
-            selected_label = st.selectbox(
-                "Seleziona fragranza",
-                options=labels_with_empty,
-                index=select_index,
-                key="saved_fragrance_selector",
-            )
-            if selected_label == "-- Seleziona --":
-                if "frag" in st.query_params:
-                    del st.query_params["frag"]
-                st.info("Seleziona una fragranza dall'elenco per vedere i dettagli.")
-                selected_df = pd.DataFrame()
-            else:
-                selected_idx = options.index(selected_label)
-                st.query_params["frag"] = str(selected_idx)
-                selected = fragrances[selected_idx]
-                if st.button("← Torna elenco", key="fragrance_back"):
-                    if "frag" in st.query_params:
-                        del st.query_params["frag"]
-                    st.session_state["saved_fragrance_selector"] = "-- Seleziona --"
-                    st.rerun()
+            view_mode = st.radio("Vista", ["Elenco", "Dettaglio"], horizontal=True, key="fragrance_view_mode")
+            options = [f"{item.get('nome_fragranza', 'Fragranza')}" for item in fragrances]
 
-                st.markdown("### Analisi")
+            if view_mode == "Elenco":
+                list_rows = []
+                for idx, item in enumerate(fragrances):
+                    list_rows.append({
+                        "#": idx + 1,
+                        "Nome": item.get("nome_fragranza", "Fragranza"),
+                        "Modalità": item.get("modalita_formula", "Parti per mille"),
+                        "Totale": f"{float(item.get('totale_ml', 0.0)):.2f} ml",
+                        "Costo": f"€ {float(item.get('costo_totale_eur', 0.0)):.2f}",
+                    })
+                st.dataframe(pd.DataFrame(list_rows), use_container_width=True, hide_index=True)
+            else:
+                selected_label = st.selectbox("Seleziona fragranza", options=options, key="saved_fragrance_selector")
+                selected_idx = options.index(selected_label)
+                selected = fragrances[selected_idx]
                 selected_mode = selected.get("modalita_formula", "Parti per mille")
                 selected_df = pd.DataFrame(selected.get("ingredienti", []))
-            if not selected_df.empty:
-                if "nota_olfattiva" not in selected_df.columns:
-                    selected_df["nota_olfattiva"] = "cuore"
-                if "famiglia_olfattiva" not in selected_df.columns:
-                    selected_df["famiglia_olfattiva"] = "Aromatica"
-                if "parti_per_mille" not in selected_df.columns and "ml" in selected_df.columns:
-                    total_ml_saved = float(selected.get("totale_ml", 0.0))
-                    if total_ml_saved > 0:
-                        selected_df["parti_per_mille"] = (selected_df["ml"] / total_ml_saved) * 1000.0
-                    else:
-                        selected_df["parti_per_mille"] = 0.0
-                st.write(f"**Modalità formula:** {selected_mode}")
-                st.write(f"**Totale ml:** {float(selected.get('totale_ml', 0.0)):.2f}")
-                st.write(f"**Costo totale:** € {float(selected.get('costo_totale_eur', 0.0)):.2f}")
-                analysis_fig = create_pie_figure(selected_df, selected_mode)
-                analysis_note_fig = create_note_bar_figure(selected_df)
-                analysis_family_fig = create_family_bar_figure(selected_df)
-                selected_chart_key = f"saved_{selected_idx}"
-                st.plotly_chart(
-                    analysis_fig,
-                    use_container_width=True,
-                    key=f"analysis_pie_chart_{selected_chart_key}",
-                )
-                st.plotly_chart(
-                    analysis_note_fig,
-                    use_container_width=True,
-                    key=f"analysis_note_chart_{selected_chart_key}",
-                )
-                st.plotly_chart(
-                    analysis_family_fig,
-                    use_container_width=True,
-                    key=f"analysis_family_chart_{selected_chart_key}",
-                )
-                render_family_grouped_view(selected_df, "Ingredienti")
 
-                with st.expander("Dettaglio", expanded=False):
-                    st.dataframe(selected_df, use_container_width=True)
+                if not selected_df.empty:
+                    if "nota_olfattiva" not in selected_df.columns:
+                        selected_df["nota_olfattiva"] = "cuore"
+                    if "famiglia_olfattiva" not in selected_df.columns:
+                        selected_df["famiglia_olfattiva"] = "Aromatica"
+                    if "parti_per_mille" not in selected_df.columns and "ml" in selected_df.columns:
+                        total_ml_saved = float(selected.get("totale_ml", 0.0))
+                        if total_ml_saved > 0:
+                            selected_df["parti_per_mille"] = (selected_df["ml"] / total_ml_saved) * 1000.0
+                        else:
+                            selected_df["parti_per_mille"] = 0.0
 
-                export_saved_unit = st.selectbox(
-                    "Unità export",
-                    options=["Entrambe", "Parti per mille", "ml"],
-                    index=0,
-                    key="saved_fragrance_export_unit",
-                )
-                if st.button("Esporta in report"):
-                    pie_png = note_png = family_png = None
-                    try:
-                        pie_png = analysis_fig.to_image(format="png", width=1000, height=650)
-                        note_png = analysis_note_fig.to_image(format="png", width=1000, height=500)
-                        family_png = analysis_family_fig.to_image(format="png", width=1000, height=500)
-                    except Exception:
-                        st.info("Il report verrà generato con i dati principali disponibili.")
-                    pdf_bytes = build_pdf_report(
-                        selected_df,
-                        float(selected.get("totale_ml", 0.0)),
-                        pie_png,
-                        note_png,
-                        family_png,
-                        export_saved_unit,
-                        created_by=st.session_state.get("auth_user", ""),
-                    )
-                    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    filename = f"fragranza_salvata_{timestamp}.pdf"
-                    save_report_binary(filename, pdf_bytes)
-                    st.success(
-                        f"Report creato: {filename}"
-                    )
-                    st.download_button(
-                        "Scarica PDF",
-                        data=pdf_bytes,
-                        file_name=filename,
-                        mime="application/pdf",
-                        key="download_saved_selected_pdf",
-                    )
+                    k1, k2, k3 = st.columns(3)
+                    k1.metric("Modalità", selected_mode)
+                    k2.metric("Totale", f"{float(selected.get('totale_ml', 0.0)):.2f} ml")
+                    k3.metric("Costo", f"€ {float(selected.get('costo_totale_eur', 0.0)):.2f}")
 
-            if selected_label != "-- Seleziona --":
-                st.divider()
-                if st.button("Elimina", key="delete_selected_fragrance"):
-                    to_delete = st.session_state["fragrances"][selected_idx]
-                    deleted_df = pd.DataFrame(to_delete.get("ingredienti", []))
-                    if not deleted_df.empty and "ml" in deleted_df.columns:
-                        restored_catalog = restore_inventory(normalize_columns(st.session_state["ingredients"]), deleted_df)
-                        st.session_state["ingredients"] = restored_catalog
-                        save_ingredients(restored_catalog)
-                    st.session_state["fragrances"].pop(selected_idx)
-                    save_fragrances(st.session_state["fragrances"])
-                    st.success("Fragranza eliminata e inventario ripristinato.")
-                    st.rerun()
+                    analysis_fig = create_pie_figure(selected_df, selected_mode if selected_mode in ["Parti per mille", "ml"] else "ml")
+                    analysis_note_fig = create_note_bar_figure(selected_df)
+                    analysis_family_fig = create_family_bar_figure(selected_df)
+                    selected_chart_key = f"saved_{selected_idx}"
+                    st.plotly_chart(analysis_fig, use_container_width=True, key=f"analysis_pie_chart_{selected_chart_key}")
+                    st.plotly_chart(analysis_note_fig, use_container_width=True, key=f"analysis_note_chart_{selected_chart_key}")
+                    st.plotly_chart(analysis_family_fig, use_container_width=True, key=f"analysis_family_chart_{selected_chart_key}")
+
+                    with st.expander("Dettaglio", expanded=False):
+                        st.dataframe(selected_df, use_container_width=True)
+
+                    action_c1, action_c2 = st.columns([2, 1])
+                    with action_c1:
+                        export_saved_unit = st.selectbox(
+                            "Unità export",
+                            options=["Entrambe", "Parti per mille", "ml", "g"],
+                            index=0,
+                            key="saved_fragrance_export_unit",
+                        )
+                        if st.button("Esporta in report"):
+                            pie_png = note_png = family_png = None
+                            try:
+                                pie_png = analysis_fig.to_image(format="png", width=1000, height=650)
+                                note_png = analysis_note_fig.to_image(format="png", width=1000, height=500)
+                                family_png = analysis_family_fig.to_image(format="png", width=1000, height=500)
+                            except Exception:
+                                st.info("Il report verrà generato con i dati principali disponibili.")
+                            pdf_bytes = build_pdf_report(
+                                selected_df,
+                                float(selected.get("totale_ml", 0.0)),
+                                pie_png,
+                                note_png,
+                                family_png,
+                                export_saved_unit,
+                                created_by=st.session_state.get("auth_user", ""),
+                            )
+                            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                            filename = f"fragranza_salvata_{timestamp}.pdf"
+                            save_report_binary(filename, pdf_bytes)
+                            st.success(f"Report creato: {filename}")
+                            st.download_button(
+                                "Scarica PDF",
+                                data=pdf_bytes,
+                                file_name=filename,
+                                mime="application/pdf",
+                                key="download_saved_selected_pdf",
+                            )
+                    with action_c2:
+                        if st.button("Elimina", key="delete_selected_fragrance"):
+                            deleted_df = pd.DataFrame(selected.get("ingredienti", []))
+                            if not deleted_df.empty and "ml" in deleted_df.columns:
+                                restored_catalog = restore_inventory(normalize_columns(st.session_state["ingredients"]), deleted_df)
+                                st.session_state["ingredients"] = restored_catalog
+                                save_ingredients(restored_catalog)
+                            st.session_state["fragrances"].pop(selected_idx)
+                            save_fragrances(st.session_state["fragrances"])
+                            st.success("Fragranza eliminata e inventario ripristinato.")
+                            st.rerun()
         section_footer()
 
     with tab_favorites:
@@ -2382,73 +2693,98 @@ def app() -> None:
         section_footer()
 
     with tab_archive:
-        section_header("🧾 Report PDF", "Anteprima e archivio dei report generati")
+        section_header("🧾 Report PDF", "Generazione e archivio in una vista più lineare")
         st.subheader("Report PDF")
+        archive_view = st.radio("Vista", ["Genera da fragranza", "Archivio PDF"], horizontal=True, key="report_view_mode")
+
         fragrances = st.session_state.get("fragrances", [])
-        if fragrances:
-            st.markdown("### Anteprima")
-            rep_options = [
-                f"{item.get('nome_fragranza', 'Fragranza')}"
-                for item in fragrances
-            ]
-            rep_selected_label = st.selectbox(
-                "Seleziona fragranza",
-                options=rep_options,
-                index=len(rep_options) - 1,
-                key="archive_saved_selector",
-            )
-            rep_selected = fragrances[rep_options.index(rep_selected_label)]
-            rep_df = pd.DataFrame(rep_selected.get("ingredienti", []))
-            if not rep_df.empty:
-                if "nota_olfattiva" not in rep_df.columns:
-                    rep_df["nota_olfattiva"] = "cuore"
-                if "famiglia_olfattiva" not in rep_df.columns:
-                    rep_df["famiglia_olfattiva"] = "Aromatica"
-                if "parti_per_mille" not in rep_df.columns and "ml" in rep_df.columns:
-                    rep_total = float(rep_selected.get("totale_ml", 0.0))
-                    rep_df["parti_per_mille"] = (rep_df["ml"] / rep_total * 1000.0) if rep_total > 0 else 0.0
+        if archive_view == "Genera da fragranza":
+            if fragrances:
+                rep_options = [f"{item.get('nome_fragranza', 'Fragranza')}" for item in fragrances]
+                rep_selected_label = st.selectbox(
+                    "Seleziona fragranza",
+                    options=rep_options,
+                    index=len(rep_options) - 1,
+                    key="archive_saved_selector",
+                )
+                rep_selected = fragrances[rep_options.index(rep_selected_label)]
+                rep_df = pd.DataFrame(rep_selected.get("ingredienti", []))
+                if not rep_df.empty:
+                    if "nota_olfattiva" not in rep_df.columns:
+                        rep_df["nota_olfattiva"] = "cuore"
+                    if "famiglia_olfattiva" not in rep_df.columns:
+                        rep_df["famiglia_olfattiva"] = "Aromatica"
+                    if "parti_per_mille" not in rep_df.columns and "ml" in rep_df.columns:
+                        rep_total = float(rep_selected.get("totale_ml", 0.0))
+                        rep_df["parti_per_mille"] = (rep_df["ml"] / rep_total * 1000.0) if rep_total > 0 else 0.0
 
-                archive_mode = rep_selected.get("modalita_formula", "Parti per mille")
-                archive_key = rep_options.index(rep_selected_label)
-                st.plotly_chart(
-                    create_pie_figure(rep_df, archive_mode),
-                    use_container_width=True,
-                    key=f"archive_pie_chart_{archive_key}",
-                )
-                st.plotly_chart(
-                    create_note_bar_figure(rep_df),
-                    use_container_width=True,
-                    key=f"archive_note_chart_{archive_key}",
-                )
-                st.plotly_chart(
-                    create_family_bar_figure(rep_df),
-                    use_container_width=True,
-                    key=f"archive_family_chart_{archive_key}",
-                )
+                    archive_mode = rep_selected.get("modalita_formula", "Parti per mille")
+                    archive_key = rep_options.index(rep_selected_label)
+                    rep_pie = create_pie_figure(rep_df, archive_mode if archive_mode in ["Parti per mille", "ml"] else "ml")
+                    rep_note = create_note_bar_figure(rep_df)
+                    rep_family = create_family_bar_figure(rep_df)
+                    st.plotly_chart(rep_pie, use_container_width=True, key=f"archive_pie_chart_{archive_key}")
+                    st.plotly_chart(rep_note, use_container_width=True, key=f"archive_note_chart_{archive_key}")
+                    st.plotly_chart(rep_family, use_container_width=True, key=f"archive_family_chart_{archive_key}")
 
-        pdfs = reports_cache
-        if not pdfs:
-            st.info("Nessun report disponibile.")
+                    export_unit = st.selectbox(
+                        "Unità report",
+                        options=["Entrambe", "Parti per mille", "ml", "g"],
+                        index=0,
+                        key="archive_export_unit",
+                    )
+                    if st.button("Genera PDF", key="archive_generate_pdf"):
+                        pie_png = note_png = family_png = None
+                        try:
+                            pie_png = rep_pie.to_image(format="png", width=1000, height=650)
+                            note_png = rep_note.to_image(format="png", width=1000, height=500)
+                            family_png = rep_family.to_image(format="png", width=1000, height=500)
+                        except Exception:
+                            st.info("Il report verrà generato con i dati principali disponibili.")
+                        pdf_bytes = build_pdf_report(
+                            rep_df,
+                            float(rep_selected.get("totale_ml", 0.0)),
+                            pie_png,
+                            note_png,
+                            family_png,
+                            export_unit,
+                            created_by=st.session_state.get("auth_user", ""),
+                        )
+                        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                        filename = f"report_archivio_{timestamp}.pdf"
+                        save_report_binary(filename, pdf_bytes)
+                        st.success(f"Report creato: {filename}")
+                        st.download_button(
+                            "Scarica PDF",
+                            data=pdf_bytes,
+                            file_name=filename,
+                            mime="application/pdf",
+                            key=f"download_archive_pdf_{timestamp}",
+                        )
+            else:
+                st.info("Non hai fragranze salvate da cui generare report.")
         else:
-            selected_pdf_name = st.selectbox(
-                "Seleziona file",
-                options=[p["name"] for p in pdfs],
-                key="pdf_archive_selector",
-            )
-            selected_pdf = next(p for p in pdfs if p["name"] == selected_pdf_name)
-            st.write(f"**File:** {selected_pdf_name}")
-            st.download_button(
-                "Apri / Scarica",
-                data=load_report_binary(selected_pdf_name),
-                file_name=selected_pdf_name,
-                mime="application/pdf",
-                key=f"download_{selected_pdf_name}",
-            )
-            if st.button("Elimina report", key="delete_selected_report"):
-                delete_report(selected_pdf_name)
-                st.success("Report eliminato.")
-                st.info("Inventario invariato: la creazione/eliminazione report non modifica più le scorte.")
-                st.rerun()
+            pdfs = reports_cache
+            if not pdfs:
+                st.info("Nessun report disponibile.")
+            else:
+                selected_pdf_name = st.selectbox(
+                    "Seleziona file",
+                    options=[p["name"] for p in pdfs],
+                    key="pdf_archive_selector",
+                )
+                st.download_button(
+                    "Apri / Scarica",
+                    data=load_report_binary(selected_pdf_name),
+                    file_name=selected_pdf_name,
+                    mime="application/pdf",
+                    key=f"download_{selected_pdf_name}",
+                )
+                if st.button("Elimina report", key="delete_selected_report"):
+                    delete_report(selected_pdf_name)
+                    st.success("Report eliminato.")
+                    st.info("Inventario invariato: la creazione/eliminazione report non modifica più le scorte.")
+                    st.rerun()
         section_footer()
 
 
@@ -2653,7 +2989,7 @@ def app() -> None:
 
     st.markdown(
         """
-        <div class='atelier-bottomnav'>Dashboard · Ingredienti · Crea · Fragranze · Report · Normative · Impostazioni · Preferiti</div>
+        <div class='atelier-bottomnav'>Dashboard · Ingredienti · Accordi · Crea · Fragranze · Report · Normative · Impostazioni · Preferiti</div>
         """,
         unsafe_allow_html=True,
     )
