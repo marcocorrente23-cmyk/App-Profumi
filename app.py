@@ -829,9 +829,42 @@ def render_bootstrap_admin_panel() -> bool:
     return False
 
 
+def render_auth_showcase(title: str, subtitle: str, panel_title: str, panel_caption: str) -> None:
+    st.markdown(
+        f"""
+        <div class='auth-shell'>
+            <div class='auth-grid'>
+                <div class='auth-hero'>
+                    <h2>{title}</h2>
+                    <p>{subtitle}</p>
+                    <div class='auth-chips'>
+                        <span class='auth-chip'>Dashboard intelligente</span>
+                        <span class='auth-chip'>Analisi IFRA & allergeni</span>
+                        <span class='auth-chip'>Report PDF brandizzati</span>
+                        <span class='auth-chip'>Vault cifrato personale</span>
+                    </div>
+                    <div class='auth-pulse'></div>
+                </div>
+                <div class='auth-panel'>
+                    <h4>{panel_title}</h4>
+                    <div class='auth-sub'>{panel_caption}</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_login_panel() -> bool:
     users = load_users()
 
+    render_auth_showcase(
+        "Atelier digitale per profumieri",
+        "Interfaccia premium con strumenti professionali per formule, accordi, inventario e compliance normativa. Accedi per sbloccare i tab operativi.",
+        "Accesso account",
+        "Le aree Dashboard/Ingredienti/Accordi sono visibili solo dopo autenticazione e sblocco vault.",
+    )
     st.markdown("### Accesso")
     with st.form("login_form", clear_on_submit=False):
         username = st.text_input("Username")
@@ -938,6 +971,12 @@ def render_login_panel() -> bool:
 
 
 def render_vault_unlock_panel(username: str) -> bool:
+    render_auth_showcase(
+        "Sicurezza end-to-end del tuo laboratorio",
+        "Prima di mostrare tab e dati operativi, la sessione richiede la passphrase del vault cifrato. In questo modo formule e inventario restano privati.",
+        "Sblocco vault",
+        "Inserisci la passphrase per rendere visibili tutte le sezioni applicative.",
+    )
     st.markdown("### Vault cifrato")
     st.info("La passphrase protegge i tuoi dati cifrati. Conservala con cura: è necessaria per sbloccare il tuo vault.")
     vault_path = get_user_storage_paths(username)["vault"]
@@ -1592,6 +1631,20 @@ def inject_modern_css() -> None:
         .fav-row:hover .fav-remove{opacity:1;}
         [data-testid="stVerticalBlock"] > div { animation: slidein .2s ease; }
         @keyframes slidein { from { transform: translateY(8px); opacity: .92; } to { transform: translateY(0); opacity: 1; } }
+        .auth-shell {position:relative;overflow:hidden;border:1px solid color-mix(in srgb, var(--accent-a) 24%, var(--card-border));border-radius:22px;padding:24px;background:linear-gradient(135deg,color-mix(in srgb, var(--surface) 92%, #111827), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));box-shadow:0 24px 60px rgba(15,23,42,.25);}
+        .auth-shell::before {content:"";position:absolute;inset:0;background-image:linear-gradient(115deg, rgba(14,165,233,.14), rgba(79,70,229,.12), rgba(16,185,129,.12));pointer-events:none;}
+        .auth-grid {display:grid;grid-template-columns:1.15fr .85fr;gap:20px;position:relative;z-index:1;}
+        .auth-hero {position:relative;border-radius:16px;min-height:320px;padding:24px;overflow:hidden;border:1px solid color-mix(in srgb, var(--accent-b) 35%, transparent);background:linear-gradient(140deg, rgba(2,6,23,.6), rgba(15,23,42,.55)), url('https://images.unsplash.com/photo-1615634262417-99ba2f79d9f7?auto=format&fit=crop&w=1400&q=80') center/cover no-repeat;}
+        .auth-hero h2 {margin:0;font-size:32px;line-height:1.1;color:#fff;}
+        .auth-hero p {color:#dbeafe;max-width:520px;font-size:14px;}
+        .auth-chips {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+        .auth-chip {padding:6px 10px;border-radius:999px;border:1px solid rgba(191,219,254,.45);background:rgba(15,23,42,.36);color:#e2e8f0;font-size:12px;backdrop-filter: blur(4px);}
+        .auth-pulse {position:absolute;right:20px;bottom:20px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.5),rgba(79,70,229,.12) 55%,transparent 70%);animation:pulseGlow 4s ease-in-out infinite;}
+        .auth-panel {position:relative;z-index:1;background:color-mix(in srgb, var(--surface) 88%, #0b1020);border:1px solid var(--card-border);border-radius:16px;padding:16px;}
+        .auth-panel h4 {margin:0 0 6px 0;}
+        .auth-sub {color:var(--muted);font-size:13px;margin-bottom:8px;}
+        @keyframes pulseGlow {0%,100%{transform:scale(1);opacity:.7;}50%{transform:scale(1.12);opacity:1;}}
+        @media (max-width: 1024px) {.auth-grid {grid-template-columns:1fr;} .auth-hero{min-height:220px;}}
         </style>
         """,
         unsafe_allow_html=True,
@@ -1823,6 +1876,7 @@ def app() -> None:
         st.session_state["accords"] = load_accords(current_user)
         st.session_state["fragrances"] = load_fragrances(current_user)
         st.session_state["recipe_items"] = []
+        st.session_state["accord_recipe_items"] = []
         st.session_state["loaded_for_user"] = current_user
     if "ingredients" not in st.session_state:
         st.session_state["ingredients"] = load_ingredients(current_user)
@@ -1832,6 +1886,8 @@ def app() -> None:
         st.session_state["accords"] = load_accords(current_user)
     if "recipe_items" not in st.session_state:
         st.session_state["recipe_items"] = []
+    if "accord_recipe_items" not in st.session_state:
+        st.session_state["accord_recipe_items"] = []
 
     catalog_df = normalize_columns(st.session_state.get("ingredients", pd.DataFrame(columns=INGREDIENT_COLUMNS)))
     accords_list = st.session_state.get("accords", [])
@@ -2135,69 +2191,156 @@ def app() -> None:
 
         if st.button("↻ Aggiorna", key="refresh_accords"):
             st.session_state["accords"] = load_accords(current_user)
+            st.session_state["accord_recipe_items"] = []
             st.rerun()
 
         accordi = list(st.session_state.get("accords", []))
         ingredient_options = sorted(catalog_df["nome"].astype(str).tolist())
+        available_accord_names = set(ingredient_options)
+        st.session_state["accord_recipe_items"] = [
+            item for item in st.session_state.get("accord_recipe_items", []) if item.get("nome") in available_accord_names
+        ]
 
-        with st.form("create_accord_form", clear_on_submit=True):
-            st.markdown("### Nuovo accordo")
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                accord_name = st.text_input("Nome accordo")
-                accord_note = st.selectbox("Nota", NOTE_OPTIONS, index=1)
-            with c2:
-                accord_family = st.selectbox("Famiglia", OLFAMILY_OPTIONS, index=11)
-                dilution_pct = st.number_input("Diluizione %", min_value=1.0, max_value=100.0, value=100.0, step=1.0)
-            with c3:
-                accord_desc = st.text_area("Descrizione", height=80)
+        st.markdown("### Nuovo accordo")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            accord_name = st.text_input("Nome accordo", key="accord_name_input")
+            accord_note = st.selectbox("Nota", NOTE_OPTIONS, index=1, key="accord_note_input")
+        with c2:
+            accord_family = st.selectbox("Famiglia", OLFAMILY_OPTIONS, index=11, key="accord_family_input")
+            dilution_pct = st.number_input("Diluizione %", min_value=1.0, max_value=100.0, value=100.0, step=1.0, key="accord_dilution_input")
+        with c3:
+            accord_desc = st.text_area("Descrizione", height=80, key="accord_desc_input")
 
-            selected_components = st.multiselect(
-                "Ingredienti dell'accordo",
-                options=ingredient_options,
-                key="accord_component_multiselect",
+        accord_mode = st.radio(
+            "Unità di inserimento accordo",
+            options=["Parti per mille", "ml", "g"],
+            horizontal=True,
+            key="accord_mode_radio",
+        )
+
+        add_c1, add_c2, add_c3 = st.columns([3, 2, 1])
+        with add_c1:
+            selected_component = st.selectbox(
+                "Ingrediente da aggiungere",
+                options=["-- seleziona --"] + ingredient_options,
+                key="accord_select_ingredient",
             )
+        qty_label = "Parti per mille" if accord_mode == "Parti per mille" else ("ml" if accord_mode == "ml" else "g")
+        step_value = 1.0 if accord_mode == "Parti per mille" else 0.1
+        with add_c2:
+            selected_qty = st.number_input(
+                f"Quantità ({qty_label})",
+                min_value=0.0,
+                step=step_value,
+                value=1.0 if accord_mode != "Parti per mille" else 10.0,
+                key=f"accord_add_qty_{accord_mode}",
+            )
+        with add_c3:
+            add_component_btn = st.button("➕ Aggiungi", key="accord_add_component_btn")
 
-            component_qty: dict[str, float] = {}
-            if selected_components:
-                st.markdown("#### Quantità componenti (ml)")
-                comp_cols = st.columns(2)
-                for idx, comp_name in enumerate(selected_components):
-                    with comp_cols[idx % 2]:
-                        component_qty[comp_name] = st.number_input(
-                            f"ml - {comp_name}",
-                            min_value=0.0,
-                            step=0.1,
-                            value=1.0,
-                            key=f"accord_qty_{comp_name}",
-                        )
+        if add_component_btn:
+            if selected_component == "-- seleziona --":
+                st.warning("Seleziona un ingrediente da aggiungere.")
+            elif float(selected_qty) <= 0:
+                st.warning("Inserisci una quantità > 0.")
+            else:
+                found_index = next((idx for idx, item in enumerate(st.session_state["accord_recipe_items"]) if item.get("nome") == selected_component), None)
+                if found_index is None:
+                    row = catalog_df[catalog_df["nome"] == selected_component].iloc[0].to_dict()
+                    row["formula_input"] = float(selected_qty)
+                    st.session_state["accord_recipe_items"].append(row)
+                else:
+                    st.session_state["accord_recipe_items"][found_index]["formula_input"] = float(
+                        st.session_state["accord_recipe_items"][found_index].get("formula_input", 0.0)
+                    ) + float(selected_qty)
+                st.toast(f"{selected_component} aggiunto")
+                st.rerun()
 
-            save_accord_btn = st.form_submit_button("Salva accordo")
+        st.markdown("#### Ingredienti selezionati")
+        updated_accord_items = []
+        for idx, item in enumerate(st.session_state.get("accord_recipe_items", [])):
+            c1, c2, c3 = st.columns([3, 2, 1])
+            with c1:
+                st.markdown(
+                    f"**{item['nome']}** · {item.get('famiglia_olfattiva','Aromatica')} · nota {item.get('nota_olfattiva','cuore')}"
+                )
+            with c2:
+                qty = st.number_input(
+                    f"{qty_label} ({item['nome']})",
+                    min_value=0.0,
+                    step=step_value,
+                    value=float(item.get("formula_input", 0.0)),
+                    key=f"accord_formula_qty_{idx}_{accord_mode}",
+                )
+            with c3:
+                remove = st.button("🗑️", key=f"remove_accord_formula_{idx}")
+            if not remove:
+                new_item = dict(item)
+                new_item["formula_input"] = qty
+                updated_accord_items.append(new_item)
 
+        if st.button("Svuota accordo", key="clear_accord_formula"):
+            st.session_state["accord_recipe_items"] = []
+            st.rerun()
+
+        st.session_state["accord_recipe_items"] = updated_accord_items
+        accord_recipe = pd.DataFrame(updated_accord_items)
+        accord_recipe = accord_recipe[accord_recipe["formula_input"] > 0].copy() if not accord_recipe.empty else accord_recipe
+
+        accord_total_ml = 0.0
+        if accord_mode == "Parti per mille":
+            total_parts = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
+            m1, m2 = st.columns([1, 1])
+            with m1:
+                st.metric("Totale parti‰", f"{total_parts:.2f} / 1000")
+            with m2:
+                if total_parts > 1000:
+                    st.error("Le parti superano 1000. Riduci i valori.")
+                elif total_parts <= 0:
+                    st.warning("Inserisci quantità > 0.")
+                else:
+                    st.success("Composizione valida.")
+            accord_total_ml = st.number_input("Totale accordo (ml)", min_value=1.0, value=100.0, step=1.0, key="accord_total_ml")
+            if not accord_recipe.empty and total_parts > 0:
+                accord_recipe["parti_per_mille"] = accord_recipe["formula_input"]
+                accord_recipe["ml"] = (accord_recipe["parti_per_mille"] / 1000.0) * accord_total_ml
+        else:
+            accord_total_ml = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
+            m1, m2 = st.columns([1, 1])
+            with m1:
+                unit_txt = "ml" if accord_mode == "ml" else "g"
+                st.metric("Totale accordo", f"{accord_total_ml:.2f} {unit_txt}")
+            with m2:
+                if accord_total_ml <= 0:
+                    st.warning("Inserisci quantità > 0.")
+                else:
+                    st.success("Composizione valida.")
+            if not accord_recipe.empty and accord_total_ml > 0:
+                accord_recipe["ml"] = accord_recipe["formula_input"]
+                accord_recipe["parti_per_mille"] = (accord_recipe["ml"] / accord_total_ml) * 1000.0
+
+        save_accord_btn = st.button("Salva accordo", key="save_accord_btn")
         if save_accord_btn:
             if not accord_name.strip():
                 st.error("Inserisci il nome dell'accordo.")
-            elif not selected_components:
-                st.error("Seleziona almeno un ingrediente.")
+            elif accord_recipe.empty or float(accord_recipe["ml"].sum()) <= 0:
+                st.error("Aggiungi almeno un ingrediente con quantità > 0.")
             else:
                 comp_rows = []
                 comp_total_ml = 0.0
                 comp_total_cost = 0.0
-                for comp_name in selected_components:
-                    qty = float(component_qty.get(comp_name, 0.0))
-                    if qty <= 0:
+                for _, ing_data in accord_recipe.iterrows():
+                    qty_ml = float(ing_data.get("ml", 0.0) or 0.0)
+                    if qty_ml <= 0:
                         continue
-                    ing_row = catalog_df[catalog_df["nome"] == comp_name]
-                    if ing_row.empty:
-                        continue
-                    ing_cost_ml = float(ing_row.iloc[0].get("costo_ml", 0.0))
-                    ing_data = ing_row.iloc[0]
-                    comp_total_ml += qty
-                    comp_total_cost += qty * ing_cost_ml
+                    ing_cost_ml = float(ing_data.get("costo_ml", 0.0) or 0.0)
+                    comp_total_ml += qty_ml
+                    comp_total_cost += qty_ml * ing_cost_ml
                     comp_rows.append(
                         {
-                            "nome": comp_name,
-                            "ml": qty,
+                            "nome": str(ing_data.get("nome", "")).strip(),
+                            "ml": qty_ml,
                             "inci": str(ing_data.get("inci", "")).strip(),
                             "cas_number": str(ing_data.get("cas_number", "")).strip(),
                             "allergene_ue": bool(ing_data.get("allergene_ue", False)),
@@ -2228,6 +2371,7 @@ def app() -> None:
                     accordi = [a for a in accordi if a.get("nome", "").strip().lower() != accord_name.strip().lower()]
                     accordi.append(new_accord)
                     st.session_state["accords"] = accordi
+                    st.session_state["accord_recipe_items"] = []
                     save_accords(accordi, current_user)
                     st.success("Accordo salvato.")
                     st.rerun()
