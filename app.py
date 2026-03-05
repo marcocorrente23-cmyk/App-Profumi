@@ -829,27 +829,12 @@ def render_bootstrap_admin_panel() -> bool:
     return False
 
 
-def render_auth_showcase(title: str, subtitle: str, panel_title: str, panel_caption: str) -> None:
+def render_auth_header(title: str, subtitle: str) -> None:
     st.markdown(
-        """
-        <div class='auth-shell'>
-            <div class='auth-grid'>
-                <div class='auth-hero'>
-                    <h2>{title}</h2>
-                    <p>{subtitle}</p>
-                    <div class='auth-chips'>
-                        <span class='auth-chip'>Dashboard intelligente</span>
-                        <span class='auth-chip'>Analisi IFRA & allergeni</span>
-                        <span class='auth-chip'>Report PDF brandizzati</span>
-                        <span class='auth-chip'>Vault cifrato personale</span>
-                    </div>
-                    <div class='auth-pulse'></div>
-                </div>
-                <div class='auth-panel'>
-                    <h4>{panel_title}</h4>
-                    <div class='auth-sub'>{panel_caption}</div>
-                </div>
-            </div>
+        f"""
+        <div class='auth-big-header'>
+            <div class='auth-big-title'>{title}</div>
+            <div class='auth-big-subtitle'>{subtitle}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -859,11 +844,9 @@ def render_auth_showcase(title: str, subtitle: str, panel_title: str, panel_capt
 def render_login_panel() -> bool:
     users = load_users()
 
-    render_auth_showcase(
-        "Atelier digitale per profumieri",
-        "Interfaccia premium con strumenti professionali per formule, accordi, inventario e compliance normativa. Accedi per sbloccare i tab operativi.",
+    render_auth_header(
         "Accesso account",
-        "Le aree Dashboard/Ingredienti/Accordi sono visibili solo dopo autenticazione e sblocco vault.",
+        "Entra nel tuo spazio Evanthè per gestire formule, accordi, inventario e report in modo professionale.",
     )
     st.markdown("### Accesso")
     with st.form("login_form", clear_on_submit=False):
@@ -971,11 +954,9 @@ def render_login_panel() -> bool:
 
 
 def render_vault_unlock_panel(username: str) -> bool:
-    render_auth_showcase(
-        "Sicurezza end-to-end del tuo laboratorio",
-        "Prima di mostrare tab e dati operativi, la sessione richiede la passphrase del vault cifrato. In questo modo formule e inventario restano privati.",
+    render_auth_header(
         "Sblocco vault",
-        "Inserisci la passphrase per rendere visibili tutte le sezioni applicative.",
+        "Inserisci la passphrase personale per accedere ai dati cifrati del tuo laboratorio.",
     )
     st.markdown("### Vault cifrato")
     st.info("La passphrase protegge i tuoi dati cifrati. Conservala con cura: è necessaria per sbloccare il tuo vault.")
@@ -1743,6 +1724,17 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         .auth-panel {position:relative;z-index:1;background:color-mix(in srgb, var(--surface) 88%, #0b1020);border:1px solid color-mix(in srgb, #ffffff 60%, var(--card-border));border-radius:16px;padding:16px;}
         .auth-panel h4 {margin:0 0 6px 0;}
         .auth-sub {color:var(--muted);font-size:13px;margin-bottom:8px;}
+        .auth-shell { display:none !important; }
+        .auth-big-header {
+            border:1px solid color-mix(in srgb, #ffffff 40%, var(--accent-b));
+            border-radius:20px;
+            padding:22px 24px;
+            margin: 6px 0 14px 0;
+            background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 88%, #0f172a), color-mix(in srgb, var(--surface) 76%, var(--accent-b) 24%));
+            box-shadow: 0 18px 34px rgba(8,20,40,.28);
+        }
+        .auth-big-title { font-size: 42px; font-weight: 800; line-height: 1.05; color: #ffffff; }
+        .auth-big-subtitle { margin-top: 8px; font-size: 18px; color: #cbd5e1; max-width: 880px; }
         @keyframes pulseGlow {0%,100%{transform:scale(1);opacity:.7;}50%{transform:scale(1.12);opacity:1;}}
         .desktop-side-art {
             position: fixed;
@@ -1771,7 +1763,9 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             .atelier-brand-subtitle{font-size:16px;}
             .section-wrap{padding:12px;}
             .stTabs [role="tablist"]{padding:8px;gap:6px;}
-            .stTabs [role="tab"]{padding:.32rem .62rem;font-size:.9rem;}
+             .stTabs [role="tab"]{padding:.32rem .62rem;font-size:.9rem;}
+            .auth-big-title{font-size:30px;}
+            .auth-big-subtitle{font-size:15px;}
         }
         .stApp { padding-top: env(safe-area-inset-top); }
         </style>
