@@ -27,7 +27,6 @@ from landing_components import (
     render_preview_section,
 )
 from landing_theme import inject_landing_theme
-from ui_theme import inject_global_theme
 from ui_shell import render_context_panel as render_global_context_panel, render_shell_header, render_shell_layout
 from page_dashboard import render_dashboard_page
 from page_ingredienti import render_ingredienti_page
@@ -1697,8 +1696,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         }
         .block-container { position:relative; z-index:1; padding-top: .65rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: min(1720px, 96vw); }
         .app-shell-header {position:sticky; top:8px; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-radius:16px; border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b)); background:linear-gradient(130deg, color-mix(in srgb, var(--surface) 94%, transparent), color-mix(in srgb, var(--section-soft) 90%, var(--accent-a) 10%)); box-shadow:0 10px 30px rgba(2,6,23,.18); margin-bottom:8px;}
-        .app-shell-brand {display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.2px;}
-        .app-shell-brand .logo {width:28px; height:28px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--accent-a),var(--accent-b)); color:white;}
+        .app-shell-brand {display:flex; align-items:center; gap:12px; font-weight:900; letter-spacing:.25px; font-size:1.55rem; line-height:1.1;}
+        .app-shell-brand .logo {width:36px; height:36px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--accent-a),var(--accent-b)); color:white; font-size:1rem;}
         .app-shell-nav {display:flex; gap:14px; color:var(--muted); font-size:.9rem;}
         .context-card {background:linear-gradient(150deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--section-soft) 90%, var(--accent-c) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-b)); border-radius:14px; padding:14px; box-shadow:0 12px 24px rgba(2,6,23,.14);}
         .stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div {border-radius:12px !important;}
@@ -2114,7 +2113,6 @@ def app() -> None:
     if "theme_mode" not in st.session_state:
         st.session_state["theme_mode"] = "Auto"
     inject_modern_css(st.session_state.get("theme_mode", "Auto"))
-    inject_global_theme()
     inject_mobile_bootstrap()
     storage_ok, storage_msg = ensure_persistent_storage_ready()
     if not storage_ok:
