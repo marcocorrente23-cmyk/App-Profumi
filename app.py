@@ -851,6 +851,39 @@ def render_auth_header(title: str, subtitle: str) -> None:
     )
 
 
+def render_app_shell_header(username: str) -> bool:
+    st.markdown(
+        """
+        <div class='app-shell-header'>
+            <div class='app-shell-brand'><span class='logo'>E</span><span>Evanthè Studio</span></div>
+            <div class='app-shell-nav'>
+                <span>Dashboard</span><span>Formula editor</span><span>Accord builder</span><span>Piramide</span><span>Report</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c1, c2 = st.columns([6, 2])
+    with c2:
+        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
+        st.caption(f"Utente: {username}")
+        return st.button("Logout", key="logout_btn")
+
+
+def render_context_panel(catalog_df: pd.DataFrame, accords_list: list, fragrances_list: list, reports_cache: list) -> None:
+    st.markdown("<div class='context-card'><h4>⚡ Pannello rapido</h4>", unsafe_allow_html=True)
+    st.caption("Formule recenti")
+    if fragrances_list:
+        for frag in list(reversed(fragrances_list[-3:])):
+            st.markdown(f"• **{frag.get('nome_fragranza', 'Senza nome')}**")
+    else:
+        st.caption("Nessuna formula recente")
+    st.caption("Riepilogo")
+    st.markdown(f"Ingredienti: **{len(catalog_df)}** · Accordi: **{len(accords_list)}** · Report: **{len(reports_cache)}**")
+    st.markdown("Suggerimento: apri *Crea Profumo* per avviare una nuova formula.")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
 def render_login_panel() -> bool:
     users = load_users()
     inject_landing_theme(st.session_state.get("theme_mode", "Auto"))
@@ -862,13 +895,13 @@ def render_login_panel() -> bool:
     with auth_col:
         st.markdown("<div class='landing-card'>", unsafe_allow_html=True)
         st.markdown("### Accesso")
-        tab_signin, tab_signup = st.tabs(["Sign in", "Create account"])
+        tab_signin, tab_signup = st.tabs(["Accedi", "Crea account"])
 
         with tab_signin:
             with st.form("login_form", clear_on_submit=False):
                 username = st.text_input("Username / Email")
                 password = st.text_input("Password", type="password")
-                submit = st.form_submit_button("Login")
+                submit = st.form_submit_button("Accedi")
 
             if submit:
                 uname = username.strip().lower()
@@ -926,7 +959,7 @@ def render_login_panel() -> bool:
                     captcha_input = ""
                     if SIGNUP_CAPTCHA_ENABLED:
                         captcha_input = st.text_input(st.session_state.get("signup_captcha_question", "Verifica anti-bot"))
-                    submit_signup = st.form_submit_button("Create account")
+                    submit_signup = st.form_submit_button("Crea account")
                 if submit_signup:
                     if len(new_user.strip()) < 3:
                         st.warning("Username minimo 3 caratteri.")
@@ -1603,7 +1636,14 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             background-size: 100% 28px;
             opacity:.25;
         }
-        .block-container { position:relative; z-index:1; padding-top: .65rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 1240px; }
+        .block-container { position:relative; z-index:1; padding-top: .65rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: min(1720px, 96vw); }
+        .app-shell-header {position:sticky; top:8px; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-radius:16px; border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b)); background:linear-gradient(130deg, color-mix(in srgb, var(--surface) 94%, transparent), color-mix(in srgb, var(--section-soft) 90%, var(--accent-a) 10%)); box-shadow:0 10px 30px rgba(2,6,23,.18); margin-bottom:8px;}
+        .app-shell-brand {display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.2px;}
+        .app-shell-brand .logo {width:28px; height:28px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--accent-a),var(--accent-b)); color:white;}
+        .app-shell-nav {display:flex; gap:14px; color:var(--muted); font-size:.9rem;}
+        .context-card {background:linear-gradient(150deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--section-soft) 90%, var(--accent-c) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-b)); border-radius:14px; padding:14px; box-shadow:0 12px 24px rgba(2,6,23,.14);}
+        .stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div {border-radius:12px !important;}
+        .stDataFrame, .stTable {border:1px solid var(--card-border); border-radius:12px; overflow:hidden;}
         [data-testid="stHeader"] { background: transparent !important; height: 0 !important; }
         [data-testid="stToolbar"], #MainMenu, footer { visibility: hidden !important; height: 0 !important; }
         .section-wrap {background:linear-gradient(140deg, color-mix(in srgb, var(--section-soft) 88%, transparent), color-mix(in srgb, var(--surface) 90%, var(--accent-a) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b)); border-radius:16px; padding:16px; margin:10px 0 14px 0; box-shadow:0 10px 30px rgba(15,23,42,.10); backdrop-filter: blur(2px);}
@@ -1954,7 +1994,6 @@ def app() -> None:
     if "theme_mode" not in st.session_state:
         st.session_state["theme_mode"] = "Auto"
     inject_modern_css(st.session_state.get("theme_mode", "Auto"))
-    render_desktop_side_art()
     inject_mobile_bootstrap()
     storage_ok, storage_msg = ensure_persistent_storage_ready()
     if not storage_ok:
@@ -1991,32 +2030,15 @@ def app() -> None:
         render_vault_unlock_panel(current_user)
         return
 
-    header_left, header_right = st.columns([6, 2])
-    with header_left:
-        st.markdown(
-            """
-            <div class='atelier-topbar'>
-                <div class='atelier-logo'>E</div>
-                <div class='atelier-brand'>
-                    <div class='atelier-brand-title'>Evanthè</div>
-                    <div class='atelier-brand-subtitle'>Perfumer House</div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with header_right:
-        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
-        st.markdown(f"**Utente:** {st.session_state['auth_user']}")
-        if st.button("Logout", key="logout_btn"):
-            st.session_state["auth_user"] = ""
-            st.session_state["auth_role"] = ""
-            st.session_state["last_activity_ts"] = 0
-            st.session_state["loaded_for_user"] = ""
-            st.session_state["vault_unlocked"] = False
-            st.session_state["vault_passphrase"] = ""
-            st.session_state["vault_data"] = _vault_default()
-            st.rerun()
+    if render_app_shell_header(st.session_state["auth_user"]):
+        st.session_state["auth_user"] = ""
+        st.session_state["auth_role"] = ""
+        st.session_state["last_activity_ts"] = 0
+        st.session_state["loaded_for_user"] = ""
+        st.session_state["vault_unlocked"] = False
+        st.session_state["vault_passphrase"] = ""
+        st.session_state["vault_data"] = _vault_default()
+        st.rerun()
 
     now_ts = datetime.now().timestamp()
     last_activity = float(st.session_state.get("last_activity_ts", now_ts))
@@ -2054,6 +2076,10 @@ def app() -> None:
     accords_list = st.session_state.get("accords", [])
     fragrances_list = st.session_state.get("fragrances", [])
     reports_cache = list_reports()
+
+    _, side_panel_col = st.columns([5.2, 1.8], gap="large")
+    with side_panel_col:
+        render_context_panel(catalog_df, accords_list, fragrances_list, reports_cache)
 
     tab_dashboard, tab_import, tab_accords, tab_create, tab_fragrances, tab_archive, tab_normative, tab_settings, tab_favorites = st.tabs(
         ["Dashboard", "Ingredienti", "Accordi", "Crea Profumo", "Le mie fragranze", "Report PDF", "Normative", "Impostazioni", "Preferiti"]

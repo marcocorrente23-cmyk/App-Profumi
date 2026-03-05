@@ -7,13 +7,13 @@ def render_landing_header() -> None:
         <div class='landing-nav'>
             <div class='landing-brand'>✦ Evanthè · Perfumer Studio</div>
             <div class='landing-links'>
-                <span>Features</span>
-                <span>Docs</span>
-                <span>Pricing</span>
+                <span>Funzionalità</span>
+                <span>Documentazione</span>
+                <span>Prezzi</span>
             </div>
             <div class='landing-links'>
-                <span>Theme</span>
-                <span>Login</span>
+                <span>Tema</span>
+                <span>Accesso</span>
             </div>
         </div>
         """,
@@ -24,15 +24,15 @@ def render_landing_header() -> None:
 def render_hero_left() -> None:
     st.markdown(
         """
-        <div class='hero-title'>Design perfumes like a professional perfumer</div>
+        <div class='hero-title'>Crea profumi come un professionista</div>
         <div class='hero-subtitle'>
-            Create accords, build formulas and generate professional fragrance reports
-            with an elegant, secure and production-ready workflow.
+            Crea accordi, sviluppa formule e genera report professionali
+            con un flusso elegante, sicuro e pronto alla produzione.
         </div>
         <div class='hero-bullets'>
-            ✔ Private formulas<br/>
-            ✔ IFRA compliant checks<br/>
-            ✔ Professional PDF reports
+            ✔ Formule private<br/>
+            ✔ Controlli conformità IFRA<br/>
+            ✔ Report PDF professionali
         </div>
         """,
         unsafe_allow_html=True,
@@ -40,7 +40,7 @@ def render_hero_left() -> None:
 
 
 def render_feature_section() -> None:
-    st.markdown("<div class='section-heading'>Core features</div>", unsafe_allow_html=True)
+    st.markdown("<div class='section-heading'>Funzionalità principali</div>", unsafe_allow_html=True)
     features = [
         ("🧪", "Olfactory Pyramid", "Manage top, heart and base notes with live balance."),
         ("🧩", "Accord Builder", "Create reusable accords and refine each component quickly."),
@@ -59,7 +59,7 @@ def render_feature_section() -> None:
                     <div>{icon}</div>
                     <div class='feature-title'>{title}</div>
                     <div class='feature-copy'>{desc}</div>
-                    <div class='feature-link'>Learn more →</div>
+                    <div class='feature-link'>Scopri di più →</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -67,27 +67,27 @@ def render_feature_section() -> None:
 
 
 def render_preview_section() -> None:
-    st.markdown("<div class='section-heading'>Product preview</div>", unsafe_allow_html=True)
-    tab_formula, tab_pyramid, tab_report = st.tabs(["Formula editor", "Olfactory pyramid", "Report generator"])
+    st.markdown("<div class='section-heading'>Anteprima prodotto</div>", unsafe_allow_html=True)
+    tab_formula, tab_pyramid, tab_report = st.tabs(["Editor formula", "Piramide olfattiva", "Generatore report"])
     with tab_formula:
-        st.markdown("<div class='preview-box'><b>Formula table</b><br/>Bergamotto · 12.0 ml<br/>Jasmine · 8.5 ml<br/>Vetiver · 4.0 ml<br/><br/>Total: 24.5 ml</div>", unsafe_allow_html=True)
+        st.markdown("<div class='preview-box'><b>Tabella formula</b><br/>Bergamotto · 12.0 ml<br/>Gelsomino · 8.5 ml<br/>Vetiver · 4.0 ml<br/><br/>Totale: 24.5 ml</div>", unsafe_allow_html=True)
     with tab_pyramid:
-        st.markdown("<div class='preview-box'><b>Pyramid balance</b><br/>Top: 30%<br/>Heart: 45%<br/>Base: 25%<br/><br/>Graph preview area</div>", unsafe_allow_html=True)
+        st.markdown("<div class='preview-box'><b>Bilanciamento piramide</b><br/>Testa: 30%<br/>Cuore: 45%<br/>Fondo: 25%<br/><br/>Area anteprima grafico</div>", unsafe_allow_html=True)
     with tab_report:
-        st.markdown("<div class='preview-box'><b>Report layout</b><br/>IFRA summary<br/>Allergen table<br/>Cost analysis<br/><br/>Export ready PDF card</div>", unsafe_allow_html=True)
+        st.markdown("<div class='preview-box'><b>Layout report</b><br/>Riepilogo IFRA<br/>Tabella allergeni<br/>Analisi costi<br/><br/>Scheda PDF pronta all'esportazione</div>", unsafe_allow_html=True)
 
 
 def render_how_it_works() -> None:
-    st.markdown("<div class='section-heading'>How it works</div>", unsafe_allow_html=True)
+    st.markdown("<div class='section-heading'>Come funziona</div>", unsafe_allow_html=True)
     for step, title, desc in [
-        ("01", "Create accords", "Build reusable aromatic bases with flexible quantities."),
-        ("02", "Build fragrance formulas", "Combine accords and ingredients with live balancing."),
-        ("03", "Export professional reports", "Generate clean PDF documentation for production."),
+        ("01", "Crea accordi", "Costruisci basi aromatiche riutilizzabili con quantità flessibili."),
+        ("02", "Crea formule", "Combina accordi e ingredienti con bilanciamento in tempo reale."),
+        ("03", "Esporta report professionali", "Genera documentazione PDF pronta per la produzione."),
     ]:
         st.markdown(
             f"""
             <div class='step-card'>
-                <div class='step-num'>STEP {step}</div>
+                <div class='step-num'>PASSO {step}</div>
                 <div class='feature-title'>{title}</div>
                 <div class='feature-copy'>{desc}</div>
             </div>
@@ -100,8 +100,8 @@ def render_landing_footer() -> None:
     st.markdown(
         """
         <div class='footer-links'>
-            <span>About</span><span>Documentation</span><span>Privacy</span>
-            <span>Terms</span><span>Contact</span>
+            <span>Chi siamo</span><span>Documentazione</span><span>Privacy</span>
+            <span>Termini</span><span>Contatti</span>
         </div>
         """,
         unsafe_allow_html=True,
