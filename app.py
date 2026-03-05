@@ -27,6 +27,12 @@ from landing_components import (
     render_preview_section,
 )
 from landing_theme import inject_landing_theme
+from ui_theme import inject_global_theme
+from ui_shell import render_context_panel as render_global_context_panel, render_shell_header, render_shell_layout
+from page_dashboard import render_dashboard_page
+from page_ingredienti import render_ingredienti_page
+from page_formula_editor import render_formula_page
+from page_ifra import render_page as render_ifra_page
 try:
     import fcntl  # Unix
 except ImportError:  # Windows
@@ -1336,6 +1342,7 @@ def build_pdf_report(
     family_bar_png: bytes | None,
     export_unit: str,
     created_by: str = "",
+    compliance_payload: dict | None = None,
 ) -> bytes:
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=A4)
@@ -1434,6 +1441,31 @@ def build_pdf_report(
         )
     )
     story.append(table)
+
+    if compliance_payload:
+        story.extend([Spacer(1, 0.4 * cm), Paragraph("Conformità IFRA / Sicurezza", styles["Heading2"])])
+        story.append(Paragraph(f"Categoria prodotto: {compliance_payload.get('category', '-')}", styles["Normal"]))
+        status = compliance_payload.get("summary", {}).get("status", "N/D")
+        story.append(Paragraph(f"Stato compliance: {status}", styles["Normal"]))
+        viol = compliance_payload.get("violations", [])
+        if viol:
+            comp_table_data = [["Materiale", "Limite %", "Valore %", "Delta %", "Severity"]]
+            for v in viol:
+                comp_table_data.append([
+                    str(v.get("materiale", "-")),
+                    str(v.get("limite", "-")),
+                    str(v.get("valore", "-")),
+                    str(v.get("delta", "-")),
+                    str(v.get("severity", "-")),
+                ])
+            comp_table = Table(comp_table_data, repeatRows=1)
+            comp_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ]))
+            story.extend([Spacer(1, 0.2 * cm), comp_table])
+        story.extend([Spacer(1, 0.2 * cm), Paragraph("Valutazione indicativa basata sui dati disponibili; verificare con documentazione ufficiale.", styles["Italic"])])
 
     doc.build(story)
     output.seek(0)
@@ -1988,12 +2020,73 @@ def render_desktop_side_art() -> None:
     )
 
 
+def _render_modular_workspace(current_user: str, catalog_df: pd.DataFrame, accords_list: list, fragrances_list: list, reports_cache: list) -> dict | None:
+    render_shell_header(current_user)
+    if "app_page" not in st.session_state:
+        st.session_state["app_page"] = "dashboard"
+
+    active_formula_df = pd.DataFrame(st.session_state.get("recipe_items", []))
+    tip = "Apri Formula editor per costruire o correggere la formula." if active_formula_df.empty else "Formula attiva pronta per check IFRA."
+    stats = {
+        "note_split": "N/A",
+        "items": len(active_formula_df),
+        "warnings": 0,
+        "tip": tip,
+    }
+
+    new_page, main_col, context_col, logout = render_shell_layout(st.session_state["app_page"])
+    st.session_state["app_page"] = new_page
+    if logout:
+        st.session_state["auth_user"] = ""
+        st.session_state["auth_role"] = ""
+        st.session_state["last_activity_ts"] = 0
+        st.session_state["loaded_for_user"] = ""
+        st.session_state["vault_unlocked"] = False
+        st.session_state["vault_passphrase"] = ""
+        st.session_state["vault_data"] = _vault_default()
+        st.rerun()
+
+    with context_col:
+        render_global_context_panel(stats)
+
+    compliance_payload = None
+    with main_col:
+        if new_page == "dashboard":
+            render_dashboard_page(
+                catalog_df,
+                accords_list,
+                fragrances_list,
+                reports_cache,
+                compute_catalog_value(catalog_df),
+                low_stock_items(catalog_df),
+            )
+        elif new_page == "ingredienti":
+            render_ingredienti_page(
+                catalog_df,
+                lambda df: (save_ingredients(df, current_user), st.session_state.__setitem__("ingredients", normalize_columns(df))),
+                lambda: st.session_state.__setitem__("ingredients", load_ingredients(current_user)),
+            )
+        elif new_page == "formula":
+            ingredient_names = sorted(catalog_df.get("nome", pd.Series([], dtype=str)).astype(str).tolist()) if not catalog_df.empty else []
+            compliance_payload = render_formula_page(active_formula_df, ingredient_names)
+            st.session_state["last_compliance_payload"] = compliance_payload
+        elif new_page == "ifra":
+            compliance_payload = render_ifra_page(active_formula_df)
+            st.session_state["last_compliance_payload"] = compliance_payload
+        else:
+            st.info("Sezione in migrazione al nuovo layout. Usa Dashboard, Ingredienti, Formula editor o IFRA.")
+
+    return compliance_payload
+
+
+
 def app() -> None:
     st.set_page_config(page_title="Evanthè", layout="wide")
     admin_ready = ensure_default_admin()
     if "theme_mode" not in st.session_state:
         st.session_state["theme_mode"] = "Auto"
     inject_modern_css(st.session_state.get("theme_mode", "Auto"))
+    inject_global_theme()
     inject_mobile_bootstrap()
     storage_ok, storage_msg = ensure_persistent_storage_ready()
     if not storage_ok:
@@ -2029,16 +2122,6 @@ def app() -> None:
         st.caption("I tuoi dati sono cifrati e protetti dalla passphrase personale.")
         render_vault_unlock_panel(current_user)
         return
-
-    if render_app_shell_header(st.session_state["auth_user"]):
-        st.session_state["auth_user"] = ""
-        st.session_state["auth_role"] = ""
-        st.session_state["last_activity_ts"] = 0
-        st.session_state["loaded_for_user"] = ""
-        st.session_state["vault_unlocked"] = False
-        st.session_state["vault_passphrase"] = ""
-        st.session_state["vault_data"] = _vault_default()
-        st.rerun()
 
     now_ts = datetime.now().timestamp()
     last_activity = float(st.session_state.get("last_activity_ts", now_ts))
@@ -3049,6 +3132,7 @@ def app() -> None:
                         family_png,
                         export_unit,
                         created_by=st.session_state.get("auth_user", ""),
+                        compliance_payload=st.session_state.get("last_compliance_payload"),
                     )
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                     filename = f"fragranza_{timestamp}.pdf"
@@ -3146,6 +3230,7 @@ def app() -> None:
                                 family_png,
                                 export_saved_unit,
                                 created_by=st.session_state.get("auth_user", ""),
+                                compliance_payload=st.session_state.get("last_compliance_payload"),
                             )
                             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                             filename = f"fragranza_salvata_{timestamp}.pdf"
@@ -3334,6 +3419,7 @@ def app() -> None:
                             family_png,
                             export_unit,
                             created_by=st.session_state.get("auth_user", ""),
+                            compliance_payload=st.session_state.get("last_compliance_payload"),
                         )
                         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                         filename = f"report_archivio_{timestamp}.pdf"
