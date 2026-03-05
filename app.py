@@ -890,6 +890,29 @@ def render_context_panel(catalog_df: pd.DataFrame, accords_list: list, fragrance
     st.markdown("</div>", unsafe_allow_html=True)
 
 
+def render_top_controls(username: str) -> bool:
+    left, right = st.columns([6, 2])
+    with left:
+        st.markdown("<div class='app-shell-header'><div class='app-shell-brand'><span class='logo'>E</span><span>Evanthè Studio</span></div></div>", unsafe_allow_html=True)
+    with right:
+        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
+        st.caption(f"Utente: {username}")
+        return st.button("Logout", key="logout_btn")
+
+
+def render_top_quick_strip(catalog_df: pd.DataFrame, accords_list: list, fragrances_list: list, reports_cache: list) -> None:
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.markdown("<div class='context-card'><b>Ingredienti</b><br/>" + str(len(catalog_df)) + "</div>", unsafe_allow_html=True)
+    with c2:
+        st.markdown("<div class='context-card'><b>Accordi</b><br/>" + str(len(accords_list)) + "</div>", unsafe_allow_html=True)
+    with c3:
+        recent = fragrances_list[-1].get('nome_fragranza', 'Nessuna') if fragrances_list else 'Nessuna'
+        st.markdown("<div class='context-card'><b>Ultima formula</b><br/>" + str(recent) + "</div>", unsafe_allow_html=True)
+    with c4:
+        st.markdown("<div class='context-card'><b>Report</b><br/>" + str(len(reports_cache)) + "</div>", unsafe_allow_html=True)
+
+
 def render_login_panel() -> bool:
     users = load_users()
     inject_landing_theme(st.session_state.get("theme_mode", "Auto"))
@@ -1597,6 +1620,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-b: #0ea5e9;
             --accent-c: #10b981;
             --section-soft: #f8faff;
+            --tab-text: #0f172a;
         }
         """
     elif theme_mode == "Scuro":
@@ -1613,6 +1637,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-b: #38bdf8;
             --accent-c: #34d399;
             --section-soft: #131a2a;
+            --tab-text: #111827;
         }
         """
     st.markdown(
@@ -1630,6 +1655,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-b: #0ea5e9;
             --accent-c: #10b981;
             --section-soft: #f8faff;
+            --tab-text: #0f172a;
         }
         @media (prefers-color-scheme: dark) {
             :root {
@@ -1644,6 +1670,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
                 --accent-b: #38bdf8;
                 --accent-c: #34d399;
                 --section-soft: #131a2a;
+                --tab-text: #111827;
             }
         }
         html, body, .stApp {
@@ -1700,15 +1727,15 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             border-radius:12px;
             padding:.42rem .86rem;
             transition:all .2s ease;
-            color:#ffffff !important;
+            color:var(--tab-text) !important;
         }
-        .stTabs [role="tab"] p { color:#ffffff !important; }
+        .stTabs [role="tab"] p { color:var(--tab-text) !important; }
         .stTabs [role="tab"]:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent-b) 55%, var(--card-border)); }
         .stTabs [aria-selected="true"] {
             background:linear-gradient(120deg, color-mix(in srgb, var(--accent-a) 28%, var(--surface)), color-mix(in srgb, var(--accent-b) 24%, var(--surface)));
             border-color: #ffffff;
             box-shadow:0 0 0 2px color-mix(in srgb, #ffffff 28%, transparent), 0 8px 24px rgba(79,70,229,.25);
-            color:#ffffff !important;
+            color:var(--tab-text) !important;
         }
         .stTabs [data-baseweb="tab-highlight"] { background:#ffffff !important; height:3px !important; border-radius:999px; }
 
@@ -2123,6 +2150,16 @@ def app() -> None:
         render_vault_unlock_panel(current_user)
         return
 
+    if render_top_controls(current_user):
+        st.session_state["auth_user"] = ""
+        st.session_state["auth_role"] = ""
+        st.session_state["last_activity_ts"] = 0
+        st.session_state["loaded_for_user"] = ""
+        st.session_state["vault_unlocked"] = False
+        st.session_state["vault_passphrase"] = ""
+        st.session_state["vault_data"] = _vault_default()
+        st.rerun()
+
     now_ts = datetime.now().timestamp()
     last_activity = float(st.session_state.get("last_activity_ts", now_ts))
     if now_ts - last_activity > (SESSION_TIMEOUT_MINUTES * 60):
@@ -2160,9 +2197,7 @@ def app() -> None:
     fragrances_list = st.session_state.get("fragrances", [])
     reports_cache = list_reports()
 
-    _, side_panel_col = st.columns([5.2, 1.8], gap="large")
-    with side_panel_col:
-        render_context_panel(catalog_df, accords_list, fragrances_list, reports_cache)
+    render_top_quick_strip(catalog_df, accords_list, fragrances_list, reports_cache)
 
     tab_dashboard, tab_import, tab_accords, tab_create, tab_fragrances, tab_archive, tab_normative, tab_settings, tab_favorites = st.tabs(
         ["Dashboard", "Ingredienti", "Accordi", "Crea Profumo", "Le mie fragranze", "Report PDF", "Normative", "Impostazioni", "Preferiti"]
