@@ -870,7 +870,6 @@ def render_app_shell_header(username: str) -> bool:
     )
     c1, c2 = st.columns([6, 2])
     with c2:
-        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
         st.caption(f"Utente: {username}")
         return st.button("Logout", key="logout_btn")
 
@@ -894,7 +893,6 @@ def render_top_controls(username: str) -> bool:
     with left:
         st.markdown("<div class='app-shell-header'><div class='app-shell-brand'><span class='logo'>E</span><span>Evanthè Studio</span></div></div>", unsafe_allow_html=True)
     with right:
-        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
         st.caption(f"Utente: {username}")
         return st.button("Logout", key="logout_btn")
 
@@ -2171,9 +2169,8 @@ def _render_modular_workspace(current_user: str, catalog_df: pd.DataFrame, accor
 def app() -> None:
     st.set_page_config(page_title="Evanthè", layout="wide")
     admin_ready = ensure_default_admin()
-    if "theme_mode" not in st.session_state:
-        st.session_state["theme_mode"] = "Auto"
-    inject_modern_css(st.session_state.get("theme_mode", "Auto"))
+    st.session_state["theme_mode"] = "Scuro"
+    inject_modern_css("Scuro")
     inject_mobile_bootstrap()
     storage_ok, storage_msg = ensure_persistent_storage_ready()
     if not storage_ok:
@@ -2194,9 +2191,6 @@ def app() -> None:
         st.session_state["vault_data"] = _vault_default()
 
     if not st.session_state["auth_user"]:
-        c1, c2 = st.columns([6, 1])
-        with c2:
-            st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
         if not admin_ready and not load_users():
             render_bootstrap_admin_panel()
         else:
