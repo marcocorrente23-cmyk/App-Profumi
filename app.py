@@ -47,6 +47,9 @@ import urllib.request
 import urllib.parse
 import unicodedata
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.graphics.shapes import Drawing, String
+from reportlab.graphics.charts.piecharts import Pie
+from reportlab.graphics.charts.barcharts import VerticalBarChart
 
 DATA_DIR = Path("data")
 REPORTS_DIR = Path("reports")
@@ -1359,6 +1362,57 @@ def parse_uploaded_file(uploaded_file) -> pd.DataFrame:
     return normalize_columns(df)
 
 
+def _build_pdf_fallback_charts(recipe_df: pd.DataFrame) -> list:
+    charts = []
+    if recipe_df is None or recipe_df.empty:
+        return charts
+
+    local = recipe_df.copy()
+    local["ml"] = pd.to_numeric(local.get("ml", 0.0), errors="coerce").fillna(0.0)
+    local = local[local["ml"] > 0].sort_values("ml", ascending=False).head(8)
+    if local.empty:
+        return charts
+
+    # Pie chart fallback
+    pie_d = Drawing(420, 220)
+    pie = Pie()
+    pie.x = 20
+    pie.y = 20
+    pie.width = 180
+    pie.height = 180
+    pie.data = [float(v) for v in local["ml"].tolist()]
+    pie.labels = [str(n)[:22] for n in local["nome"].tolist()]
+    pie.sideLabels = True
+    pie_d.add(String(230, 195, "Distribuzione ingredienti (fallback)", fontName="Helvetica-Bold", fontSize=10))
+    pie_d.add(pie)
+    charts.append(pie_d)
+
+    # Note bar fallback if available
+    if "nota_olfattiva" in recipe_df.columns:
+        note = recipe_df.copy()
+        note["ml"] = pd.to_numeric(note.get("ml", 0.0), errors="coerce").fillna(0.0)
+        note_group = note.groupby(note.get("nota_olfattiva", "N/D").astype(str))["ml"].sum().sort_values(ascending=False)
+        if not note_group.empty:
+            bar_d = Drawing(420, 220)
+            bar = VerticalBarChart()
+            bar.x = 40
+            bar.y = 40
+            bar.height = 140
+            bar.width = 330
+            bar.data = [[float(v) for v in note_group.tolist()]]
+            bar.categoryAxis.categoryNames = [str(x)[:12] for x in note_group.index.tolist()]
+            bar.valueAxis.valueMin = 0
+            bar.valueAxis.valueMax = max(1.0, max(note_group.tolist()) * 1.2)
+            bar.valueAxis.valueStep = max(0.5, bar.valueAxis.valueMax / 4)
+            bar.bars[0].fillColor = colors.HexColor("#3b82f6")
+            bar_d.add(String(40, 195, "Bilanciamento note olfattive (fallback)", fontName="Helvetica-Bold", fontSize=10))
+            bar_d.add(bar)
+            charts.append(bar_d)
+
+    return charts
+
+
+
 def build_pdf_report(
     recipe_df: pd.DataFrame,
     total_ml: float,
@@ -1404,6 +1458,11 @@ def build_pdf_report(
         family_stream = io.BytesIO(family_bar_png)
         family_img = Image(family_stream, width=12 * cm, height=6 * cm)
         story.extend([family_img, Spacer(1, 0.5 * cm)])
+
+    if not any([pie_chart_png, note_bar_png, family_bar_png]):
+        fallback_charts = _build_pdf_fallback_charts(recipe_df)
+        for ch in fallback_charts:
+            story.extend([ch, Spacer(1, 0.25 * cm)])
 
     if export_unit == "Parti per mille":
         table_data = [["Ingrediente", "Tipo", "Parti‰", "drops", "Costo €"]]
