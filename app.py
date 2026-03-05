@@ -890,7 +890,7 @@ def render_context_panel(catalog_df: pd.DataFrame, accords_list: list, fragrance
 
 
 def render_top_controls(username: str) -> bool:
-    left, right = st.columns([6, 2])
+    left, right = st.columns([7, 2])
     with left:
         st.markdown("<div class='app-shell-header'><div class='app-shell-brand'><span class='logo'>E</span><span>Evanthè Studio</span></div></div>", unsafe_allow_html=True)
     with right:
@@ -900,16 +900,21 @@ def render_top_controls(username: str) -> bool:
 
 
 def render_top_quick_strip(catalog_df: pd.DataFrame, accords_list: list, fragrances_list: list, reports_cache: list) -> None:
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        st.markdown("<div class='context-card'><b>Ingredienti</b><br/>" + str(len(catalog_df)) + "</div>", unsafe_allow_html=True)
-    with c2:
-        st.markdown("<div class='context-card'><b>Accordi</b><br/>" + str(len(accords_list)) + "</div>", unsafe_allow_html=True)
-    with c3:
-        recent = fragrances_list[-1].get('nome_fragranza', 'Nessuna') if fragrances_list else 'Nessuna'
-        st.markdown("<div class='context-card'><b>Ultima formula</b><br/>" + str(recent) + "</div>", unsafe_allow_html=True)
-    with c4:
-        st.markdown("<div class='context-card'><b>Report</b><br/>" + str(len(reports_cache)) + "</div>", unsafe_allow_html=True)
+    recent = fragrances_list[-1].get("nome_fragranza", "Nessuna") if fragrances_list else "Nessuna"
+    st.markdown(
+        f"""
+        <div class='top-quick-scroll'>
+            <div class='top-quick-track'>
+                <div class='context-card top-quick-item'><b>Ingredienti</b><br/>{len(catalog_df)}</div>
+                <div class='context-card top-quick-item'><b>Accordi</b><br/>{len(accords_list)}</div>
+                <div class='context-card top-quick-item'><b>Ultima formula</b><br/>{recent}</div>
+                <div class='context-card top-quick-item'><b>Report</b><br/>{len(reports_cache)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
 
 
 def render_login_panel() -> bool:
@@ -1700,6 +1705,14 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         .app-shell-brand .logo {width:36px; height:36px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--accent-a),var(--accent-b)); color:white; font-size:1rem;}
         .app-shell-nav {display:flex; gap:14px; color:var(--muted); font-size:.9rem;}
         .context-card {background:linear-gradient(150deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--section-soft) 90%, var(--accent-c) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-b)); border-radius:14px; padding:14px; box-shadow:0 12px 24px rgba(2,6,23,.14);}
+        .top-quick-scroll {margin: -4px 0 8px 0; overflow-x:auto; overflow-y:hidden; padding-bottom:4px;}
+        .top-quick-track {display:flex; gap:12px; min-width:max-content;}
+        .top-quick-item {min-width:260px;}
+        .top-quick-scroll::-webkit-scrollbar {height:8px;}
+        .top-quick-scroll::-webkit-scrollbar-thumb {background: color-mix(in srgb, var(--accent-b) 35%, var(--card-border)); border-radius:999px;}
+        [data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricDelta"] {color: var(--fg) !important;}
+        .stButton button {color: var(--fg) !important;}
+        .stMarkdown, .stCaption, .stText, p, label, span {color: var(--fg);}
         .stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div {border-radius:12px !important;}
         .stDataFrame, .stTable {border:1px solid var(--card-border); border-radius:12px; overflow:hidden;}
         [data-testid="stHeader"] { background: transparent !important; height: 0 !important; }
