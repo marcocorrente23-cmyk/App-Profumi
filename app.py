@@ -1625,6 +1625,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-c: #10b981;
             --section-soft: #f8faff;
             --tab-text: #0f172a;
+            --input-text: #111827;
+            --btn-text: #f8fafc;
         }
         """
     elif theme_mode == "Scuro":
@@ -1642,6 +1644,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-c: #34d399;
             --section-soft: #131a2a;
             --tab-text: #f8fafc;
+            --input-text: #f3f4f6;
+            --btn-text: #f8fafc;
         }
         """
     st.markdown(
@@ -1660,6 +1664,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-c: #10b981;
             --section-soft: #f8faff;
             --tab-text: #0f172a;
+            --input-text: #111827;
+            --btn-text: #f8fafc;
         }
         @media (prefers-color-scheme: dark) {
             :root {
@@ -1675,6 +1681,10 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
                 --accent-c: #34d399;
                 --section-soft: #131a2a;
                 --tab-text: #f8fafc;
+                --input-text: #f3f4f6;
+                --btn-text: #f8fafc;
+            --input-text: #f3f4f6;
+            --btn-text: #f8fafc;
             }
         }
         html, body, .stApp {
@@ -1711,7 +1721,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         .top-quick-scroll::-webkit-scrollbar {height:8px;}
         .top-quick-scroll::-webkit-scrollbar-thumb {background: color-mix(in srgb, var(--accent-b) 35%, var(--card-border)); border-radius:999px;}
         [data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricDelta"] {color: var(--fg) !important;}
-        .stButton button {color: var(--fg) !important;}
+        .stButton button {color: var(--btn-text) !important;}
+        .stButton button p {color: var(--btn-text) !important;}
         .stMarkdown, .stCaption, .stText, p, label, span {color: var(--fg);}
         .stTextInput input, .stTextArea textarea, [data-baseweb="select"] > div {border-radius:12px !important;}
         .stDataFrame, .stTable {border:1px solid var(--card-border); border-radius:12px; overflow:hidden;}
@@ -1751,6 +1762,15 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         }
         .stTabs [aria-selected="true"] p { color:var(--tab-text) !important; }
         .stTabs [data-baseweb="tab-highlight"] { background:#ffffff !important; height:3px !important; border-radius:999px; }
+
+        .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox [data-baseweb="select"] * {
+            color: var(--input-text) !important;
+            -webkit-text-fill-color: var(--input-text) !important;
+        }
+        .stTextInput input::placeholder, .stTextArea textarea::placeholder {
+            color: color-mix(in srgb, var(--input-text) 60%, transparent) !important;
+            -webkit-text-fill-color: color-mix(in srgb, var(--input-text) 60%, transparent) !important;
+        }
 
         .stTextInput > div > div,
         .stNumberInput > div > div,
