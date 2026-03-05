@@ -1637,7 +1637,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --accent-b: #38bdf8;
             --accent-c: #34d399;
             --section-soft: #131a2a;
-            --tab-text: #111827;
+            --tab-text: #f8fafc;
         }
         """
     st.markdown(
@@ -1670,7 +1670,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
                 --accent-b: #38bdf8;
                 --accent-c: #34d399;
                 --section-soft: #131a2a;
-                --tab-text: #111827;
+                --tab-text: #f8fafc;
             }
         }
         html, body, .stApp {
@@ -1737,6 +1737,7 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             box-shadow:0 0 0 2px color-mix(in srgb, #ffffff 28%, transparent), 0 8px 24px rgba(79,70,229,.25);
             color:var(--tab-text) !important;
         }
+        .stTabs [aria-selected="true"] p { color:var(--tab-text) !important; }
         .stTabs [data-baseweb="tab-highlight"] { background:#ffffff !important; height:3px !important; border-radius:999px; }
 
         .stTextInput > div > div,
