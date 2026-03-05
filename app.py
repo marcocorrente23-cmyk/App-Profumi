@@ -27,12 +27,12 @@ from landing_components import (
     render_preview_section,
 )
 from landing_theme import inject_landing_theme
-from ui.theme import inject_global_theme
-from ui.shell import render_context_panel as render_global_context_panel, render_shell_header, render_shell_layout
-from pages.dashboard import render_dashboard_page
-from pages.ingredienti import render_ingredienti_page
-from pages.formula_editor import render_formula_page
-from pages.ifra_page import render_page as render_ifra_page
+from ui_theme import inject_global_theme
+from ui_shell import render_context_panel as render_global_context_panel, render_shell_header, render_shell_layout
+from page_dashboard import render_dashboard_page
+from page_ingredienti import render_ingredienti_page
+from page_formula_editor import render_formula_page
+from page_ifra import render_page as render_ifra_page
 try:
     import fcntl  # Unix
 except ImportError:  # Windows
