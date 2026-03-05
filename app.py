@@ -1744,7 +1744,28 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         .auth-panel h4 {margin:0 0 6px 0;}
         .auth-sub {color:var(--muted);font-size:13px;margin-bottom:8px;}
         @keyframes pulseGlow {0%,100%{transform:scale(1);opacity:.7;}50%{transform:scale(1.12);opacity:1;}}
-        @media (max-width: 1024px) {.auth-grid {grid-template-columns:1fr;} .auth-hero{min-height:220px;} .block-container{padding-top:.35rem;} .atelier-bottomnav{font-size:12px;padding:8px 0 calc(8px + env(safe-area-inset-bottom));}}
+        .desktop-side-art {
+            position: fixed;
+            top: 120px;
+            width: min(280px, 18vw);
+            z-index: 0;
+            border-radius: 18px;
+            border: 1px solid color-mix(in srgb, #ffffff 20%, var(--accent-b));
+            background: linear-gradient(150deg, color-mix(in srgb, var(--surface) 70%, transparent), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));
+            box-shadow: 0 20px 36px rgba(3,10,26,.28);
+            overflow: hidden;
+            backdrop-filter: blur(4px);
+        }
+        .desktop-side-art.left { left: 18px; }
+        .desktop-side-art.right { right: 18px; }
+        .desktop-side-art .hero {
+            height: 140px;
+            background: linear-gradient(120deg, rgba(79,70,229,.55), rgba(14,165,233,.45), rgba(16,185,129,.35));
+        }
+        .desktop-side-art .content { padding: 12px; }
+        .desktop-side-art .title { font-weight: 700; color: #e5e7eb; margin-bottom: 6px; font-size: 14px; }
+        .desktop-side-art .line { font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
+        @media (max-width: 1024px) {.auth-grid {grid-template-columns:1fr;} .auth-hero{min-height:220px;} .block-container{padding-top:.35rem;} .atelier-bottomnav{font-size:12px;padding:8px 0 calc(8px + env(safe-area-inset-bottom));} .desktop-side-art{display:none !important;}}
         @media (max-width: 768px) {
             .atelier-brand-title{font-size:30px;}
             .atelier-brand-subtitle{font-size:16px;}
@@ -1889,12 +1910,39 @@ def section_footer() -> None:
     st.markdown("</div>", unsafe_allow_html=True)
 
 
+def render_desktop_side_art() -> None:
+    st.markdown(
+        """
+        <div class='desktop-side-art left'>
+            <div class='hero'></div>
+            <div class='content'>
+                <div class='title'>Piramide olfattiva</div>
+                <div class='line'>Testa · Cuore · Fondo</div>
+                <div class='line'>Bilanciamento live formula</div>
+                <div class='line'>Costo e scorte sempre visibili</div>
+            </div>
+        </div>
+        <div class='desktop-side-art right'>
+            <div class='hero'></div>
+            <div class='content'>
+                <div class='title'>Atelier board</div>
+                <div class='line'>Accordi riutilizzabili</div>
+                <div class='line'>Conformità IFRA / UE</div>
+                <div class='line'>Report PDF professionali</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def app() -> None:
     st.set_page_config(page_title="Evanthè", layout="wide")
     admin_ready = ensure_default_admin()
     if "theme_mode" not in st.session_state:
         st.session_state["theme_mode"] = "Auto"
     inject_modern_css(st.session_state.get("theme_mode", "Auto"))
+    render_desktop_side_art()
     inject_mobile_bootstrap()
     storage_ok, storage_msg = ensure_persistent_storage_ready()
     if not storage_ok:
