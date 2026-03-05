@@ -18,7 +18,7 @@ import plotly.express as px
 import streamlit as st
 import streamlit.components.v1 as components
 
-from ui.components import (
+from landing_components import (
     render_feature_section,
     render_hero_left,
     render_how_it_works,
@@ -26,7 +26,7 @@ from ui.components import (
     render_landing_header,
     render_preview_section,
 )
-from ui.theme import inject_landing_theme
+from landing_theme import inject_landing_theme
 try:
     import fcntl  # Unix
 except ImportError:  # Windows
