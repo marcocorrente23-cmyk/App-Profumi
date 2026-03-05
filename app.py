@@ -1570,7 +1570,9 @@ def inject_modern_css() -> None:
             background-size: 100% 28px;
             opacity:.25;
         }
-        .block-container { position:relative; z-index:1; padding-top: 1.0rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 1240px; }
+        .block-container { position:relative; z-index:1; padding-top: .65rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: 1240px; }
+        [data-testid="stHeader"] { background: transparent !important; height: 0 !important; }
+        [data-testid="stToolbar"], #MainMenu, footer { visibility: hidden !important; height: 0 !important; }
         .section-wrap {background:linear-gradient(140deg, color-mix(in srgb, var(--section-soft) 88%, transparent), color-mix(in srgb, var(--surface) 90%, var(--accent-a) 10%)); border:1px solid color-mix(in srgb, var(--card-border) 80%, var(--accent-b)); border-radius:16px; padding:16px; margin:10px 0 14px 0; box-shadow:0 10px 30px rgba(15,23,42,.10); backdrop-filter: blur(2px);}
         .section-title {display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px; margin-bottom:8px; color:var(--fg);}
         .section-title .dot {width:10px; height:10px; border-radius:999px; background:linear-gradient(180deg,var(--accent-a),var(--accent-b));}
@@ -1693,8 +1695,8 @@ def inject_modern_css() -> None:
         .fav-main{font-size:13px;color:#111827;}
         .fav-remove{opacity:0;transition:opacity .2s;}
         .fav-row:hover .fav-remove{opacity:1;}
-        [data-testid="stVerticalBlock"] > div { animation: slidein .2s ease; }
-        @keyframes slidein { from { transform: translateY(8px); opacity: .92; } to { transform: translateY(0); opacity: 1; } }
+        .section-wrap { animation: slidein .14s ease; }
+        @keyframes slidein { from { transform: translateY(4px); opacity: .96; } to { transform: translateY(0); opacity: 1; } }
         .auth-shell {position:relative;overflow:hidden;border:1px solid color-mix(in srgb, #ffffff 72%, var(--accent-a));border-radius:22px;padding:24px;background:linear-gradient(135deg,color-mix(in srgb, var(--surface) 92%, #111827), color-mix(in srgb, var(--surface) 82%, var(--accent-a) 18%));box-shadow:0 24px 60px rgba(15,23,42,.25);}
         .auth-shell::before {content:"";position:absolute;inset:0;background-image:linear-gradient(115deg, rgba(14,165,233,.14), rgba(79,70,229,.12), rgba(16,185,129,.12));pointer-events:none;}
         .auth-grid {display:grid;grid-template-columns:1.15fr .85fr;gap:20px;position:relative;z-index:1;}
@@ -1708,7 +1710,7 @@ def inject_modern_css() -> None:
         .auth-panel h4 {margin:0 0 6px 0;}
         .auth-sub {color:var(--muted);font-size:13px;margin-bottom:8px;}
         @keyframes pulseGlow {0%,100%{transform:scale(1);opacity:.7;}50%{transform:scale(1.12);opacity:1;}}
-        @media (max-width: 1024px) {.auth-grid {grid-template-columns:1fr;} .auth-hero{min-height:220px;}}
+        @media (max-width: 1024px) {.auth-grid {grid-template-columns:1fr;} .auth-hero{min-height:220px;} .block-container{padding-top:.35rem;} .atelier-bottomnav{font-size:12px;padding:8px 0 calc(8px + env(safe-area-inset-bottom));}}
         </style>
         """,
         unsafe_allow_html=True,
@@ -2282,383 +2284,392 @@ def app() -> None:
             item for item in st.session_state.get("accord_recipe_items", []) if item.get("nome") in available_accord_names
         ]
 
-        st.markdown("### Nuovo accordo")
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            accord_name = st.text_input("Nome accordo", key="accord_name_input")
-            accord_note = st.selectbox("Nota", NOTE_OPTIONS, index=1, key="accord_note_input")
-        with c2:
-            accord_family = st.selectbox("Famiglia", OLFAMILY_OPTIONS, index=11, key="accord_family_input")
-            dilution_pct = st.number_input("Diluizione %", min_value=1.0, max_value=100.0, value=100.0, step=1.0, key="accord_dilution_input")
-        with c3:
-            accord_desc = st.text_area("Descrizione", height=80, key="accord_desc_input")
-
-        accord_mode = st.radio(
-            "Unità di inserimento accordo",
-            options=["Parti per mille", "ml", "g"],
+        accord_view = st.radio(
+            "Sottosezioni Accordi",
+            ["Nuovo accordo", "Accordi salvati"],
             horizontal=True,
-            key="accord_mode_radio",
+            key="accord_view_mode",
         )
 
-        qty_label = "Parti per mille" if accord_mode == "Parti per mille" else ("ml" if accord_mode == "ml" else "g")
-        step_value = 1.0 if accord_mode == "Parti per mille" else 0.1
-
-        st.markdown("#### Cerca e aggiungi ingrediente")
-        with st.form("accord_search_form", clear_on_submit=False):
-            search_c1, search_c2, search_c3 = st.columns([3, 2, 1])
-            with search_c1:
-                search_term_accord = st.text_input("Cerca ingrediente", key="accord_search_ingredient")
-            with search_c2:
-                options = ["-- seleziona --"] + [
-                    name for name in ingredient_options if not search_term_accord or search_term_accord.lower() in name.lower()
-                ]
-                selected_component = st.selectbox("Risultati", options=options, key="accord_select_ingredient")
-            with search_c3:
-                submit_add_from_search = st.form_submit_button("Aggiungi")
-
-        if submit_add_from_search:
-            picked_component = selected_component
-            if picked_component == "-- seleziona --" and len(options) > 1:
-                picked_component = options[1]
-            if picked_component == "-- seleziona --":
-                st.warning("Seleziona un ingrediente da aggiungere.")
-            else:
-                already = any(i.get("nome") == picked_component for i in st.session_state["accord_recipe_items"])
-                if already:
-                    st.info(f"{picked_component} è già nell'accordo.")
-                else:
-                    row = catalog_df[catalog_df["nome"] == picked_component].iloc[0].to_dict()
-                    row["formula_input"] = 0.0
-                    st.session_state["accord_recipe_items"].append(row)
-                    st.toast(f"{picked_component} aggiunto: imposta la quantità qui sotto")
-                    st.rerun()
-
-        st.markdown("#### Ingredienti selezionati (imposta quantità)")
-        updated_accord_items = []
-        for idx, item in enumerate(st.session_state.get("accord_recipe_items", [])):
-            c1, c2, c3 = st.columns([3, 2, 1])
+        if accord_view == "Nuovo accordo":
+            st.markdown("### Nuovo accordo")
+            c1, c2, c3 = st.columns(3)
             with c1:
-                st.markdown(
-                    f"**{item['nome']}** · {item.get('famiglia_olfattiva','Aromatica')} · nota {item.get('nota_olfattiva','cuore')}"
-                )
+                accord_name = st.text_input("Nome accordo", key="accord_name_input")
+                accord_note = st.selectbox("Nota", NOTE_OPTIONS, index=1, key="accord_note_input")
             with c2:
-                qty = st.number_input(
-                    f"{qty_label} ({item['nome']})",
-                    min_value=0.0,
-                    step=step_value,
-                    value=float(item.get("formula_input", 0.0)),
-                    key=f"accord_formula_qty_{idx}_{accord_mode}",
-                )
+                accord_family = st.selectbox("Famiglia", OLFAMILY_OPTIONS, index=11, key="accord_family_input")
+                dilution_pct = st.number_input("Diluizione %", min_value=1.0, max_value=100.0, value=100.0, step=1.0, key="accord_dilution_input")
             with c3:
-                remove = st.button("🗑️", key=f"remove_accord_formula_{idx}")
-            if not remove:
-                new_item = dict(item)
-                new_item["formula_input"] = qty
-                updated_accord_items.append(new_item)
+                accord_desc = st.text_area("Descrizione", height=80, key="accord_desc_input")
 
-        if st.button("Svuota accordo", key="clear_accord_formula"):
-            st.session_state["accord_recipe_items"] = []
-            st.rerun()
-
-        st.session_state["accord_recipe_items"] = updated_accord_items
-        accord_recipe = pd.DataFrame(updated_accord_items)
-        accord_recipe = accord_recipe[accord_recipe["formula_input"] > 0].copy() if not accord_recipe.empty else accord_recipe
-
-        accord_total_ml = 0.0
-        if accord_mode == "Parti per mille":
-            total_parts = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
-            m1, m2 = st.columns([1, 1])
-            with m1:
-                st.metric("Totale parti‰", f"{total_parts:.2f} / 1000")
-            with m2:
-                if total_parts > 1000:
-                    st.error("Le parti superano 1000. Riduci i valori.")
-                elif total_parts <= 0:
-                    st.warning("Inserisci quantità > 0.")
-                else:
-                    st.success("Composizione valida.")
-            accord_total_ml = st.number_input("Totale accordo (ml)", min_value=1.0, value=100.0, step=1.0, key="accord_total_ml")
-            if not accord_recipe.empty and total_parts > 0:
-                accord_recipe["parti_per_mille"] = accord_recipe["formula_input"]
-                accord_recipe["ml"] = (accord_recipe["parti_per_mille"] / 1000.0) * accord_total_ml
-        else:
-            accord_total_ml = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
-            m1, m2 = st.columns([1, 1])
-            with m1:
-                unit_txt = "ml" if accord_mode == "ml" else "g"
-                st.metric("Totale accordo", f"{accord_total_ml:.2f} {unit_txt}")
-            with m2:
-                if accord_total_ml <= 0:
-                    st.warning("Inserisci quantità > 0.")
-                else:
-                    st.success("Composizione valida.")
-            if not accord_recipe.empty and accord_total_ml > 0:
-                accord_recipe["ml"] = accord_recipe["formula_input"]
-                accord_recipe["parti_per_mille"] = (accord_recipe["ml"] / accord_total_ml) * 1000.0
-
-        save_accord_btn = st.button("Salva accordo", key="save_accord_btn")
-        if save_accord_btn:
-            if not accord_name.strip():
-                st.error("Inserisci il nome dell'accordo.")
-            elif accord_recipe.empty or float(accord_recipe["ml"].sum()) <= 0:
-                st.error("Aggiungi almeno un ingrediente con quantità > 0.")
-            else:
-                comp_rows = []
-                comp_total_ml = 0.0
-                comp_total_cost = 0.0
-                for _, ing_data in accord_recipe.iterrows():
-                    qty_ml = float(ing_data.get("ml", 0.0) or 0.0)
-                    if qty_ml <= 0:
-                        continue
-                    ing_cost_ml = float(ing_data.get("costo_ml", 0.0) or 0.0)
-                    comp_total_ml += qty_ml
-                    comp_total_cost += qty_ml * ing_cost_ml
-                    comp_rows.append(
-                        {
-                            "nome": str(ing_data.get("nome", "")).strip(),
-                            "ml": qty_ml,
-                            "inci": str(ing_data.get("inci", "")).strip(),
-                            "cas_number": str(ing_data.get("cas_number", "")).strip(),
-                            "allergene_ue": bool(ing_data.get("allergene_ue", False)),
-                            "ifra_categoria": str(ing_data.get("ifra_categoria", "N/D") or "N/D"),
-                            "max_ifra_percent": float(ing_data.get("max_ifra_percent", 0.0) or 0.0),
-                        }
-                    )
-
-                if comp_total_ml <= 0:
-                    st.error("Inserisci quantità > 0 per almeno un ingrediente.")
-                else:
-                    for row in comp_rows:
-                        row["percentuale"] = (row["ml"] / comp_total_ml) * 100.0
-                    concentrate_cost_ml = comp_total_cost / comp_total_ml if comp_total_ml > 0 else 0.0
-                    accord_cost_ml = concentrate_cost_ml * (float(dilution_pct) / 100.0)
-
-                    new_accord = {
-                        "nome": accord_name.strip(),
-                        "nota_olfattiva": accord_note,
-                        "famiglia_olfattiva": accord_family,
-                        "diluizione_percent": float(dilution_pct),
-                        "descrizione": accord_desc.strip(),
-                        "costo_ml": float(accord_cost_ml),
-                        "ingredienti": comp_rows,
-                        "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
-                    }
-
-                    accordi = [a for a in accordi if a.get("nome", "").strip().lower() != accord_name.strip().lower()]
-                    accordi.append(new_accord)
-                    st.session_state["accords"] = accordi
-                    st.session_state["accord_recipe_items"] = []
-                    save_accords(accordi, current_user)
-                    st.success("Accordo salvato.")
-                    st.rerun()
-
-        st.markdown("### Accordi salvati")
-        if not accordi:
-            st.info("Non hai ancora creato accordi.")
-        else:
-            accord_rows = []
-            for a in accordi:
-                accord_rows.append(
-                    {
-                        "Nome": a.get("nome", ""),
-                        "Nota": a.get("nota_olfattiva", "-"),
-                        "Famiglia": a.get("famiglia_olfattiva", "-"),
-                        "Diluizione %": float(a.get("diluizione_percent", 100.0)),
-                        "Costo/ml": float(a.get("costo_ml", 0.0)),
-                        "Componenti": len(a.get("ingredienti", [])),
-                    }
-                )
-            st.dataframe(pd.DataFrame(accord_rows), use_container_width=True, hide_index=True)
-
-            detail_name = st.selectbox(
-                "Apri dettaglio accordo",
-                options=[a.get("nome", "") for a in accordi],
-                key="detail_accord_name",
+            accord_mode = st.radio(
+                "Unità di inserimento accordo",
+                options=["Parti per mille", "ml", "g"],
+                horizontal=True,
+                key="accord_mode_radio",
             )
-            selected_accord = next((a for a in accordi if a.get("nome", "") == detail_name), None)
-            if selected_accord:
-                st.caption(
-                    f"Nota {selected_accord.get('nota_olfattiva','-')} · Famiglia {selected_accord.get('famiglia_olfattiva','-')} · Diluizione {float(selected_accord.get('diluizione_percent',100.0)):.0f}%"
-                )
-                comp_df = pd.DataFrame(selected_accord.get("ingredienti", []))
-                if not comp_df.empty:
-                    comp_df["ml"] = pd.to_numeric(comp_df["ml"] if "ml" in comp_df.columns else 0.0, errors="coerce")
-                    comp_df["ml"] = comp_df["ml"].fillna(0.0)
-                    if "percentuale" not in comp_df.columns:
-                        total_comp_ml = float(comp_df["ml"].sum())
-                        comp_df["percentuale"] = (comp_df["ml"] / total_comp_ml * 100.0) if total_comp_ml > 0 else 0.0
-                    comp_df["percentuale"] = pd.to_numeric(comp_df.get("percentuale", 0.0), errors="coerce").fillna(0.0)
-                    comp_df["parti_per_mille"] = comp_df["percentuale"] * 10.0
-                    comp_df["g"] = comp_df["ml"]
 
-                    display_df = comp_df.copy()
-                    display_df = display_df.rename(
-                        columns={
-                            "nome": "Ingrediente",
-                            "parti_per_mille": "Parti per 1000",
-                            "ml": "ml",
-                            "g": "g",
-                            "percentuale": "%",
-                            "inci": "INCI",
-                            "cas_number": "CAS",
-                            "ifra_categoria": "IFRA",
-                            "max_ifra_percent": "Max IFRA %",
+            qty_label = "Parti per mille" if accord_mode == "Parti per mille" else ("ml" if accord_mode == "ml" else "g")
+            step_value = 1.0 if accord_mode == "Parti per mille" else 0.1
+
+            st.markdown("#### Cerca e aggiungi ingrediente")
+            with st.form("accord_search_form", clear_on_submit=False):
+                search_c1, search_c2, search_c3 = st.columns([3, 2, 1])
+                with search_c1:
+                    search_term_accord = st.text_input("Cerca ingrediente", key="accord_search_ingredient")
+                with search_c2:
+                    options = ["-- seleziona --"] + [
+                        name for name in ingredient_options if not search_term_accord or search_term_accord.lower() in name.lower()
+                    ]
+                    selected_component = st.selectbox("Risultati", options=options, key="accord_select_ingredient")
+                with search_c3:
+                    submit_add_from_search = st.form_submit_button("Aggiungi")
+
+            if submit_add_from_search:
+                picked_component = selected_component
+                if picked_component == "-- seleziona --" and len(options) > 1:
+                    picked_component = options[1]
+                if picked_component == "-- seleziona --":
+                    st.warning("Seleziona un ingrediente da aggiungere.")
+                else:
+                    already = any(i.get("nome") == picked_component for i in st.session_state["accord_recipe_items"])
+                    if already:
+                        st.info(f"{picked_component} è già nell'accordo.")
+                    else:
+                        row = catalog_df[catalog_df["nome"] == picked_component].iloc[0].to_dict()
+                        row["formula_input"] = 0.0
+                        st.session_state["accord_recipe_items"].append(row)
+                        st.toast(f"{picked_component} aggiunto: imposta la quantità qui sotto")
+                        st.rerun()
+
+            st.markdown("#### Ingredienti selezionati (imposta quantità)")
+            updated_accord_items = []
+            for idx, item in enumerate(st.session_state.get("accord_recipe_items", [])):
+                c1, c2, c3 = st.columns([3, 2, 1])
+                with c1:
+                    st.markdown(
+                        f"**{item['nome']}** · {item.get('famiglia_olfattiva','Aromatica')} · nota {item.get('nota_olfattiva','cuore')}"
+                    )
+                with c2:
+                    qty = st.number_input(
+                        f"{qty_label} ({item['nome']})",
+                        min_value=0.0,
+                        step=step_value,
+                        value=float(item.get("formula_input", 0.0)),
+                        key=f"accord_formula_qty_{idx}_{accord_mode}",
+                    )
+                with c3:
+                    remove = st.button("🗑️", key=f"remove_accord_formula_{idx}")
+                if not remove:
+                    new_item = dict(item)
+                    new_item["formula_input"] = qty
+                    updated_accord_items.append(new_item)
+
+            if st.button("Svuota accordo", key="clear_accord_formula"):
+                st.session_state["accord_recipe_items"] = []
+                st.rerun()
+
+            st.session_state["accord_recipe_items"] = updated_accord_items
+            accord_recipe = pd.DataFrame(updated_accord_items)
+            accord_recipe = accord_recipe[accord_recipe["formula_input"] > 0].copy() if not accord_recipe.empty else accord_recipe
+
+            accord_total_ml = 0.0
+            if accord_mode == "Parti per mille":
+                total_parts = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
+                m1, m2 = st.columns([1, 1])
+                with m1:
+                    st.metric("Totale parti‰", f"{total_parts:.2f} / 1000")
+                with m2:
+                    if total_parts > 1000:
+                        st.error("Le parti superano 1000. Riduci i valori.")
+                    elif total_parts <= 0:
+                        st.warning("Inserisci quantità > 0.")
+                    else:
+                        st.success("Composizione valida.")
+                accord_total_ml = st.number_input("Totale accordo (ml)", min_value=1.0, value=100.0, step=1.0, key="accord_total_ml")
+                if not accord_recipe.empty and total_parts > 0:
+                    accord_recipe["parti_per_mille"] = accord_recipe["formula_input"]
+                    accord_recipe["ml"] = (accord_recipe["parti_per_mille"] / 1000.0) * accord_total_ml
+            else:
+                accord_total_ml = float(accord_recipe["formula_input"].sum()) if not accord_recipe.empty else 0.0
+                m1, m2 = st.columns([1, 1])
+                with m1:
+                    unit_txt = "ml" if accord_mode == "ml" else "g"
+                    st.metric("Totale accordo", f"{accord_total_ml:.2f} {unit_txt}")
+                with m2:
+                    if accord_total_ml <= 0:
+                        st.warning("Inserisci quantità > 0.")
+                    else:
+                        st.success("Composizione valida.")
+                if not accord_recipe.empty and accord_total_ml > 0:
+                    accord_recipe["ml"] = accord_recipe["formula_input"]
+                    accord_recipe["parti_per_mille"] = (accord_recipe["ml"] / accord_total_ml) * 1000.0
+
+            save_accord_btn = st.button("Salva accordo", key="save_accord_btn")
+            if save_accord_btn:
+                if not accord_name.strip():
+                    st.error("Inserisci il nome dell'accordo.")
+                elif accord_recipe.empty or float(accord_recipe["ml"].sum()) <= 0:
+                    st.error("Aggiungi almeno un ingrediente con quantità > 0.")
+                else:
+                    comp_rows = []
+                    comp_total_ml = 0.0
+                    comp_total_cost = 0.0
+                    for _, ing_data in accord_recipe.iterrows():
+                        qty_ml = float(ing_data.get("ml", 0.0) or 0.0)
+                        if qty_ml <= 0:
+                            continue
+                        ing_cost_ml = float(ing_data.get("costo_ml", 0.0) or 0.0)
+                        comp_total_ml += qty_ml
+                        comp_total_cost += qty_ml * ing_cost_ml
+                        comp_rows.append(
+                            {
+                                "nome": str(ing_data.get("nome", "")).strip(),
+                                "ml": qty_ml,
+                                "inci": str(ing_data.get("inci", "")).strip(),
+                                "cas_number": str(ing_data.get("cas_number", "")).strip(),
+                                "allergene_ue": bool(ing_data.get("allergene_ue", False)),
+                                "ifra_categoria": str(ing_data.get("ifra_categoria", "N/D") or "N/D"),
+                                "max_ifra_percent": float(ing_data.get("max_ifra_percent", 0.0) or 0.0),
+                            }
+                        )
+
+                    if comp_total_ml <= 0:
+                        st.error("Inserisci quantità > 0 per almeno un ingrediente.")
+                    else:
+                        for row in comp_rows:
+                            row["percentuale"] = (row["ml"] / comp_total_ml) * 100.0
+                        concentrate_cost_ml = comp_total_cost / comp_total_ml if comp_total_ml > 0 else 0.0
+                        accord_cost_ml = concentrate_cost_ml * (float(dilution_pct) / 100.0)
+
+                        new_accord = {
+                            "nome": accord_name.strip(),
+                            "nota_olfattiva": accord_note,
+                            "famiglia_olfattiva": accord_family,
+                            "diluizione_percent": float(dilution_pct),
+                            "descrizione": accord_desc.strip(),
+                            "costo_ml": float(accord_cost_ml),
+                            "ingredienti": comp_rows,
+                            "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                        }
+
+                        accordi = [a for a in accordi if a.get("nome", "").strip().lower() != accord_name.strip().lower()]
+                        accordi.append(new_accord)
+                        st.session_state["accords"] = accordi
+                        st.session_state["accord_recipe_items"] = []
+                        save_accords(accordi, current_user)
+                        st.success("Accordo salvato.")
+                        st.rerun()
+
+        if accord_view == "Accordi salvati":
+            st.markdown("### Accordi salvati")
+            if not accordi:
+                st.info("Non hai ancora creato accordi.")
+            else:
+                accord_rows = []
+                for a in accordi:
+                    accord_rows.append(
+                        {
+                            "Nome": a.get("nome", ""),
+                            "Nota": a.get("nota_olfattiva", "-"),
+                            "Famiglia": a.get("famiglia_olfattiva", "-"),
+                            "Diluizione %": float(a.get("diluizione_percent", 100.0)),
+                            "Costo/ml": float(a.get("costo_ml", 0.0)),
+                            "Componenti": len(a.get("ingredienti", [])),
                         }
                     )
-                    show_cols = [
-                        c for c in ["Ingrediente", "Parti per 1000", "ml", "g", "%", "INCI", "CAS", "IFRA", "Max IFRA %"] if c in display_df.columns
-                    ]
-                    with st.expander("Composizione accordo", expanded=True):
-                        st.dataframe(display_df[show_cols], use_container_width=True, hide_index=True)
-                else:
-                    st.info("Questo accordo non contiene componenti salvati.")
+                st.dataframe(pd.DataFrame(accord_rows), use_container_width=True, hide_index=True)
 
-                st.markdown("#### Modifica accordo selezionato")
-                edit_accord_cols = ["nome", "ml", "inci", "cas_number", "ifra_categoria", "max_ifra_percent", "allergene_ue"]
-                editable_comp = comp_df.copy() if not comp_df.empty else pd.DataFrame(columns=edit_accord_cols)
-                for col in edit_accord_cols:
-                    if col not in editable_comp.columns:
-                        editable_comp[col] = "" if col in {"nome", "inci", "cas_number", "ifra_categoria"} else 0.0
-                editable_comp["ml"] = pd.to_numeric(editable_comp["ml"], errors="coerce").fillna(0.0)
-                editable_comp["max_ifra_percent"] = pd.to_numeric(editable_comp["max_ifra_percent"], errors="coerce").fillna(0.0)
-                editable_comp["allergene_ue"] = editable_comp["allergene_ue"].astype(bool)
-
-                em1, em2, em3 = st.columns(3)
-                with em1:
-                    edit_accord_name = st.text_input("Nome accordo (modifica)", value=str(selected_accord.get("nome", "")), key=f"edit_accord_name_{detail_name}")
-                    edit_accord_note = st.selectbox(
-                        "Nota (modifica)",
-                        NOTE_OPTIONS,
-                        index=NOTE_OPTIONS.index(str(selected_accord.get("nota_olfattiva", "cuore"))) if str(selected_accord.get("nota_olfattiva", "cuore")) in NOTE_OPTIONS else NOTE_OPTIONS.index("cuore"),
-                        key=f"edit_accord_note_{detail_name}",
-                    )
-                with em2:
-                    edit_accord_family = st.selectbox(
-                        "Famiglia (modifica)",
-                        OLFAMILY_OPTIONS,
-                        index=OLFAMILY_OPTIONS.index(str(selected_accord.get("famiglia_olfattiva", "Aromatica"))) if str(selected_accord.get("famiglia_olfattiva", "Aromatica")) in OLFAMILY_OPTIONS else OLFAMILY_OPTIONS.index("Aromatica"),
-                        key=f"edit_accord_family_{detail_name}",
-                    )
-                    edit_accord_dilution = st.number_input(
-                        "Diluizione % (modifica)",
-                        min_value=1.0,
-                        max_value=100.0,
-                        value=float(selected_accord.get("diluizione_percent", 100.0)),
-                        step=1.0,
-                        key=f"edit_accord_dilution_{detail_name}",
-                    )
-                with em3:
-                    edit_accord_desc = st.text_area(
-                        "Descrizione (modifica)",
-                        value=str(selected_accord.get("descrizione", "")),
-                        height=90,
-                        key=f"edit_accord_desc_{detail_name}",
-                    )
-
-                edited_comp_df = st.data_editor(
-                    editable_comp[edit_accord_cols],
-                    num_rows="dynamic",
-                    use_container_width=True,
-                    column_config={
-                        "nome": st.column_config.TextColumn("Ingrediente"),
-                        "ml": st.column_config.NumberColumn("ml", min_value=0.0, step=0.1),
-                        "inci": st.column_config.TextColumn("INCI"),
-                        "cas_number": st.column_config.TextColumn("CAS"),
-                        "ifra_categoria": st.column_config.SelectboxColumn("IFRA", options=IFRA_CATEGORY_OPTIONS),
-                        "max_ifra_percent": st.column_config.NumberColumn("Max IFRA %", min_value=0.0, step=0.1),
-                        "allergene_ue": st.column_config.CheckboxColumn("Allergene UE"),
-                    },
-                    key=f"edit_accord_components_{detail_name}",
-                )
-
-                with st.form(f"save_accord_edit_form_{detail_name}", clear_on_submit=False):
-                    confirm_edit_accord = st.checkbox("Confermo salvataggio modifiche accordo", key=f"confirm_edit_accord_{detail_name}")
-                    submit_edit_accord = st.form_submit_button("💾 Salva modifiche accordo")
-
-                if submit_edit_accord:
-                    if not confirm_edit_accord:
-                        st.warning("Conferma richiesta per salvare le modifiche dell'accordo.")
-                    elif not edit_accord_name.strip():
-                        st.error("Il nome accordo non può essere vuoto.")
-                    else:
-                        existing_names = {a.get("nome", "").strip().lower() for a in accordi if a.get("nome", "") != selected_accord.get("nome", "")}
-                        if edit_accord_name.strip().lower() in existing_names:
-                            st.error("Esiste già un altro accordo con questo nome.")
-                        else:
-                            work_df = edited_comp_df.copy()
-                            work_df["nome"] = work_df["nome"].astype(str).str.strip()
-                            work_df["ml"] = pd.to_numeric(work_df["ml"], errors="coerce").fillna(0.0)
-                            work_df = work_df[(work_df["nome"] != "") & (work_df["ml"] > 0)].copy()
-                            if work_df.empty:
-                                st.error("Inserisci almeno un componente con quantità > 0.")
-                            else:
-                                total_ml = float(work_df["ml"].sum())
-                                work_df["percentuale"] = (work_df["ml"] / total_ml) * 100.0
-
-                                catalog_cost = catalog_df[["nome", "costo_ml"]].copy() if not catalog_df.empty else pd.DataFrame(columns=["nome", "costo_ml"])
-                                catalog_cost["nome"] = catalog_cost["nome"].astype(str).str.strip()
-                                cost_map = {r["nome"]: float(r["costo_ml"]) for _, r in catalog_cost.iterrows() if str(r["nome"]).strip() != ""}
-                                total_cost = 0.0
-                                comp_rows = []
-                                for _, crow in work_df.iterrows():
-                                    c_name = str(crow.get("nome", "")).strip()
-                                    c_ml = float(crow.get("ml", 0.0))
-                                    c_cost_ml = float(cost_map.get(c_name, 0.0))
-                                    total_cost += c_ml * c_cost_ml
-                                    comp_rows.append(
-                                        {
-                                            "nome": c_name,
-                                            "ml": c_ml,
-                                            "percentuale": float(crow.get("percentuale", 0.0)),
-                                            "inci": str(crow.get("inci", "")).strip(),
-                                            "cas_number": str(crow.get("cas_number", "")).strip(),
-                                            "allergene_ue": bool(crow.get("allergene_ue", False)),
-                                            "ifra_categoria": str(crow.get("ifra_categoria", "N/D") or "N/D"),
-                                            "max_ifra_percent": float(crow.get("max_ifra_percent", 0.0) or 0.0),
-                                        }
-                                    )
-
-                                concentrate_cost_ml = total_cost / total_ml if total_ml > 0 else 0.0
-                                updated_accord = {
-                                    **selected_accord,
-                                    "nome": edit_accord_name.strip(),
-                                    "nota_olfattiva": edit_accord_note,
-                                    "famiglia_olfattiva": edit_accord_family,
-                                    "diluizione_percent": float(edit_accord_dilution),
-                                    "descrizione": edit_accord_desc.strip(),
-                                    "costo_ml": float(concentrate_cost_ml * (float(edit_accord_dilution) / 100.0)),
-                                    "ingredienti": comp_rows,
-                                }
-
-                                updated_accordi = []
-                                for item in accordi:
-                                    if item.get("nome", "") == selected_accord.get("nome", ""):
-                                        updated_accordi.append(updated_accord)
-                                    else:
-                                        updated_accordi.append(item)
-                                st.session_state["accords"] = updated_accordi
-                                save_accords(updated_accordi, current_user)
-                                st.success("Accordo aggiornato con successo.")
-                                st.rerun()
-
-            with st.form("delete_accord_form", clear_on_submit=False):
-                remove_name = st.selectbox(
-                    "Elimina accordo",
+                detail_name = st.selectbox(
+                    "Apri dettaglio accordo",
                     options=[a.get("nome", "") for a in accordi],
-                    key="delete_accord_name",
+                    key="detail_accord_name",
                 )
-                confirm_delete_accord = st.checkbox("Confermo eliminazione accordo", key="confirm_delete_accord")
-                delete_accord_submit = st.form_submit_button("🗑️ Elimina accordo")
+                selected_accord = next((a for a in accordi if a.get("nome", "") == detail_name), None)
+                if selected_accord:
+                    st.caption(
+                        f"Nota {selected_accord.get('nota_olfattiva','-')} · Famiglia {selected_accord.get('famiglia_olfattiva','-')} · Diluizione {float(selected_accord.get('diluizione_percent',100.0)):.0f}%"
+                    )
+                    comp_df = pd.DataFrame(selected_accord.get("ingredienti", []))
+                    if not comp_df.empty:
+                        comp_df["ml"] = pd.to_numeric(comp_df["ml"] if "ml" in comp_df.columns else 0.0, errors="coerce")
+                        comp_df["ml"] = comp_df["ml"].fillna(0.0)
+                        if "percentuale" not in comp_df.columns:
+                            total_comp_ml = float(comp_df["ml"].sum())
+                            comp_df["percentuale"] = (comp_df["ml"] / total_comp_ml * 100.0) if total_comp_ml > 0 else 0.0
+                        comp_df["percentuale"] = pd.to_numeric(comp_df.get("percentuale", 0.0), errors="coerce").fillna(0.0)
+                        comp_df["parti_per_mille"] = comp_df["percentuale"] * 10.0
+                        comp_df["g"] = comp_df["ml"]
 
-            if delete_accord_submit:
-                if not confirm_delete_accord:
-                    st.warning("Conferma l'eliminazione per procedere.")
-                else:
-                    updated = [a for a in accordi if a.get("nome", "") != remove_name]
-                    st.session_state["accords"] = updated
-                    save_accords(updated, current_user)
-                    st.success("Accordo eliminato.")
-                    st.rerun()
+                        display_df = comp_df.copy()
+                        display_df = display_df.rename(
+                            columns={
+                                "nome": "Ingrediente",
+                                "parti_per_mille": "Parti per 1000",
+                                "ml": "ml",
+                                "g": "g",
+                                "percentuale": "%",
+                                "inci": "INCI",
+                                "cas_number": "CAS",
+                                "ifra_categoria": "IFRA",
+                                "max_ifra_percent": "Max IFRA %",
+                            }
+                        )
+                        show_cols = [
+                            c for c in ["Ingrediente", "Parti per 1000", "ml", "g", "%", "INCI", "CAS", "IFRA", "Max IFRA %"] if c in display_df.columns
+                        ]
+                        with st.expander("Composizione accordo", expanded=True):
+                            st.dataframe(display_df[show_cols], use_container_width=True, hide_index=True)
+                    else:
+                        st.info("Questo accordo non contiene componenti salvati.")
+
+                    st.markdown("#### Modifica accordo selezionato")
+                    edit_accord_cols = ["nome", "ml", "inci", "cas_number", "ifra_categoria", "max_ifra_percent", "allergene_ue"]
+                    editable_comp = comp_df.copy() if not comp_df.empty else pd.DataFrame(columns=edit_accord_cols)
+                    for col in edit_accord_cols:
+                        if col not in editable_comp.columns:
+                            editable_comp[col] = "" if col in {"nome", "inci", "cas_number", "ifra_categoria"} else 0.0
+                    editable_comp["ml"] = pd.to_numeric(editable_comp["ml"], errors="coerce").fillna(0.0)
+                    editable_comp["max_ifra_percent"] = pd.to_numeric(editable_comp["max_ifra_percent"], errors="coerce").fillna(0.0)
+                    editable_comp["allergene_ue"] = editable_comp["allergene_ue"].astype(bool)
+
+                    em1, em2, em3 = st.columns(3)
+                    with em1:
+                        edit_accord_name = st.text_input("Nome accordo (modifica)", value=str(selected_accord.get("nome", "")), key=f"edit_accord_name_{detail_name}")
+                        edit_accord_note = st.selectbox(
+                            "Nota (modifica)",
+                            NOTE_OPTIONS,
+                            index=NOTE_OPTIONS.index(str(selected_accord.get("nota_olfattiva", "cuore"))) if str(selected_accord.get("nota_olfattiva", "cuore")) in NOTE_OPTIONS else NOTE_OPTIONS.index("cuore"),
+                            key=f"edit_accord_note_{detail_name}",
+                        )
+                    with em2:
+                        edit_accord_family = st.selectbox(
+                            "Famiglia (modifica)",
+                            OLFAMILY_OPTIONS,
+                            index=OLFAMILY_OPTIONS.index(str(selected_accord.get("famiglia_olfattiva", "Aromatica"))) if str(selected_accord.get("famiglia_olfattiva", "Aromatica")) in OLFAMILY_OPTIONS else OLFAMILY_OPTIONS.index("Aromatica"),
+                            key=f"edit_accord_family_{detail_name}",
+                        )
+                        edit_accord_dilution = st.number_input(
+                            "Diluizione % (modifica)",
+                            min_value=1.0,
+                            max_value=100.0,
+                            value=float(selected_accord.get("diluizione_percent", 100.0)),
+                            step=1.0,
+                            key=f"edit_accord_dilution_{detail_name}",
+                        )
+                    with em3:
+                        edit_accord_desc = st.text_area(
+                            "Descrizione (modifica)",
+                            value=str(selected_accord.get("descrizione", "")),
+                            height=90,
+                            key=f"edit_accord_desc_{detail_name}",
+                        )
+
+                    edited_comp_df = st.data_editor(
+                        editable_comp[edit_accord_cols],
+                        num_rows="dynamic",
+                        use_container_width=True,
+                        column_config={
+                            "nome": st.column_config.TextColumn("Ingrediente"),
+                            "ml": st.column_config.NumberColumn("ml", min_value=0.0, step=0.1),
+                            "inci": st.column_config.TextColumn("INCI"),
+                            "cas_number": st.column_config.TextColumn("CAS"),
+                            "ifra_categoria": st.column_config.SelectboxColumn("IFRA", options=IFRA_CATEGORY_OPTIONS),
+                            "max_ifra_percent": st.column_config.NumberColumn("Max IFRA %", min_value=0.0, step=0.1),
+                            "allergene_ue": st.column_config.CheckboxColumn("Allergene UE"),
+                        },
+                        key=f"edit_accord_components_{detail_name}",
+                    )
+
+                    with st.form(f"save_accord_edit_form_{detail_name}", clear_on_submit=False):
+                        confirm_edit_accord = st.checkbox("Confermo salvataggio modifiche accordo", key=f"confirm_edit_accord_{detail_name}")
+                        submit_edit_accord = st.form_submit_button("💾 Salva modifiche accordo")
+
+                    if submit_edit_accord:
+                        if not confirm_edit_accord:
+                            st.warning("Conferma richiesta per salvare le modifiche dell'accordo.")
+                        elif not edit_accord_name.strip():
+                            st.error("Il nome accordo non può essere vuoto.")
+                        else:
+                            existing_names = {a.get("nome", "").strip().lower() for a in accordi if a.get("nome", "") != selected_accord.get("nome", "")}
+                            if edit_accord_name.strip().lower() in existing_names:
+                                st.error("Esiste già un altro accordo con questo nome.")
+                            else:
+                                work_df = edited_comp_df.copy()
+                                work_df["nome"] = work_df["nome"].astype(str).str.strip()
+                                work_df["ml"] = pd.to_numeric(work_df["ml"], errors="coerce").fillna(0.0)
+                                work_df = work_df[(work_df["nome"] != "") & (work_df["ml"] > 0)].copy()
+                                if work_df.empty:
+                                    st.error("Inserisci almeno un componente con quantità > 0.")
+                                else:
+                                    total_ml = float(work_df["ml"].sum())
+                                    work_df["percentuale"] = (work_df["ml"] / total_ml) * 100.0
+
+                                    catalog_cost = catalog_df[["nome", "costo_ml"]].copy() if not catalog_df.empty else pd.DataFrame(columns=["nome", "costo_ml"])
+                                    catalog_cost["nome"] = catalog_cost["nome"].astype(str).str.strip()
+                                    cost_map = {r["nome"]: float(r["costo_ml"]) for _, r in catalog_cost.iterrows() if str(r["nome"]).strip() != ""}
+                                    total_cost = 0.0
+                                    comp_rows = []
+                                    for _, crow in work_df.iterrows():
+                                        c_name = str(crow.get("nome", "")).strip()
+                                        c_ml = float(crow.get("ml", 0.0))
+                                        c_cost_ml = float(cost_map.get(c_name, 0.0))
+                                        total_cost += c_ml * c_cost_ml
+                                        comp_rows.append(
+                                            {
+                                                "nome": c_name,
+                                                "ml": c_ml,
+                                                "percentuale": float(crow.get("percentuale", 0.0)),
+                                                "inci": str(crow.get("inci", "")).strip(),
+                                                "cas_number": str(crow.get("cas_number", "")).strip(),
+                                                "allergene_ue": bool(crow.get("allergene_ue", False)),
+                                                "ifra_categoria": str(crow.get("ifra_categoria", "N/D") or "N/D"),
+                                                "max_ifra_percent": float(crow.get("max_ifra_percent", 0.0) or 0.0),
+                                            }
+                                        )
+
+                                    concentrate_cost_ml = total_cost / total_ml if total_ml > 0 else 0.0
+                                    updated_accord = {
+                                        **selected_accord,
+                                        "nome": edit_accord_name.strip(),
+                                        "nota_olfattiva": edit_accord_note,
+                                        "famiglia_olfattiva": edit_accord_family,
+                                        "diluizione_percent": float(edit_accord_dilution),
+                                        "descrizione": edit_accord_desc.strip(),
+                                        "costo_ml": float(concentrate_cost_ml * (float(edit_accord_dilution) / 100.0)),
+                                        "ingredienti": comp_rows,
+                                    }
+
+                                    updated_accordi = []
+                                    for item in accordi:
+                                        if item.get("nome", "") == selected_accord.get("nome", ""):
+                                            updated_accordi.append(updated_accord)
+                                        else:
+                                            updated_accordi.append(item)
+                                    st.session_state["accords"] = updated_accordi
+                                    save_accords(updated_accordi, current_user)
+                                    st.success("Accordo aggiornato con successo.")
+                                    st.rerun()
+
+                with st.form("delete_accord_form", clear_on_submit=False):
+                    remove_name = st.selectbox(
+                        "Elimina accordo",
+                        options=[a.get("nome", "") for a in accordi],
+                        key="delete_accord_name",
+                    )
+                    confirm_delete_accord = st.checkbox("Confermo eliminazione accordo", key="confirm_delete_accord")
+                    delete_accord_submit = st.form_submit_button("🗑️ Elimina accordo")
+
+                if delete_accord_submit:
+                    if not confirm_delete_accord:
+                        st.warning("Conferma l'eliminazione per procedere.")
+                    else:
+                        updated = [a for a in accordi if a.get("nome", "") != remove_name]
+                        st.session_state["accords"] = updated
+                        save_accords(updated, current_user)
+                        st.success("Accordo eliminato.")
+                        st.rerun()
         section_footer()
 
     with tab_create:
