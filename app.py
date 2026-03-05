@@ -1627,6 +1627,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --tab-text: #0f172a;
             --input-text: #111827;
             --btn-text: #f8fafc;
+            --field-bg: #f6f8ff;
+            --field-text: #111827;
         }
         """
     elif theme_mode == "Scuro":
@@ -1646,6 +1648,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --tab-text: #f8fafc;
             --input-text: #f3f4f6;
             --btn-text: #f8fafc;
+            --field-bg: #1f2433;
+            --field-text: #f3f4f6;
         }
         """
     st.markdown(
@@ -1666,6 +1670,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
             --tab-text: #0f172a;
             --input-text: #111827;
             --btn-text: #f8fafc;
+            --field-bg: #f6f8ff;
+            --field-text: #111827;
         }
         @media (prefers-color-scheme: dark) {
             :root {
@@ -1683,8 +1689,8 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
                 --tab-text: #f8fafc;
                 --input-text: #f3f4f6;
                 --btn-text: #f8fafc;
-            --input-text: #f3f4f6;
-            --btn-text: #f8fafc;
+                --field-bg: #1f2433;
+                --field-text: #f3f4f6;
             }
         }
         html, body, .stApp {
@@ -1764,12 +1770,34 @@ def inject_modern_css(theme_mode: str = "Auto") -> None:
         .stTabs [data-baseweb="tab-highlight"] { background:#ffffff !important; height:3px !important; border-radius:999px; }
 
         .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox [data-baseweb="select"] * {
-            color: var(--input-text) !important;
-            -webkit-text-fill-color: var(--input-text) !important;
+            color: var(--field-text) !important;
+            -webkit-text-fill-color: var(--field-text) !important;
         }
         .stTextInput input::placeholder, .stTextArea textarea::placeholder {
-            color: color-mix(in srgb, var(--input-text) 60%, transparent) !important;
-            -webkit-text-fill-color: color-mix(in srgb, var(--input-text) 60%, transparent) !important;
+            color: color-mix(in srgb, var(--field-text) 60%, transparent) !important;
+            -webkit-text-fill-color: color-mix(in srgb, var(--field-text) 60%, transparent) !important;
+        }
+        .stTextInput > div > div,
+        .stNumberInput > div > div,
+        .stTextArea textarea,
+        .stSelectbox > div > div,
+        .stMultiSelect > div > div,
+        [data-baseweb="select"] > div {
+            background: var(--field-bg) !important;
+            color: var(--field-text) !important;
+            border:1px solid color-mix(in srgb, var(--card-border) 75%, var(--accent-b)) !important;
+        }
+        .stNumberInput button {
+            background: color-mix(in srgb, var(--field-bg) 88%, var(--accent-a) 12%) !important;
+            color: var(--field-text) !important;
+            border:1px solid color-mix(in srgb, var(--card-border) 70%, var(--accent-b)) !important;
+        }
+        .stNumberInput button p, .stNumberInput button span, .stNumberInput button svg {
+            color: var(--field-text) !important;
+            fill: var(--field-text) !important;
+        }
+        .stAlert, .stSuccess, .stWarning, .stError, [data-testid="stAlertContainer"] {
+            color: var(--field-text) !important;
         }
 
         .stTextInput > div > div,
