@@ -17,6 +17,16 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import streamlit.components.v1 as components
+
+from ui.components import (
+    render_feature_section,
+    render_hero_left,
+    render_how_it_works,
+    render_landing_footer,
+    render_landing_header,
+    render_preview_section,
+)
+from ui.theme import inject_landing_theme
 try:
     import fcntl  # Unix
 except ImportError:  # Windows
@@ -843,111 +853,119 @@ def render_auth_header(title: str, subtitle: str) -> None:
 
 def render_login_panel() -> bool:
     users = load_users()
+    inject_landing_theme(st.session_state.get("theme_mode", "Auto"))
+    render_landing_header()
 
-    render_auth_header(
-        "Accesso account",
-        "Entra nel tuo spazio Evanthè per gestire formule, accordi, inventario e report in modo professionale.",
-    )
-    st.markdown("### Accesso")
-    with st.form("login_form", clear_on_submit=False):
-        username = st.text_input("Username")
-        password = st.text_input("Password", type="password")
-        submit = st.form_submit_button("Accedi")
+    hero_col, auth_col = st.columns([1.3, 1], gap="large")
+    with hero_col:
+        render_hero_left()
+    with auth_col:
+        st.markdown("<div class='landing-card'>", unsafe_allow_html=True)
+        st.markdown("### Accesso")
+        tab_signin, tab_signup = st.tabs(["Sign in", "Create account"])
 
-    if submit:
-        uname = username.strip().lower()
-        now_ts = datetime.now().timestamp()
-        user_idx = next((i for i, u in enumerate(users) if u.get("username", "").lower() == uname), None)
-        user = users[user_idx] if user_idx is not None else None
+        with tab_signin:
+            with st.form("login_form", clear_on_submit=False):
+                username = st.text_input("Username / Email")
+                password = st.text_input("Password", type="password")
+                submit = st.form_submit_button("Login")
 
-        if user is not None and float(user.get("lock_until_ts", 0)) > now_ts:
-            wait_s = int(float(user.get("lock_until_ts", 0)) - now_ts)
-            st.error(f"Troppi tentativi. Riprova tra {wait_s}s.")
-            return False
+            if submit:
+                uname = username.strip().lower()
+                now_ts = datetime.now().timestamp()
+                user_idx = next((i for i, u in enumerate(users) if u.get("username", "").lower() == uname), None)
+                user = users[user_idx] if user_idx is not None else None
 
-        if not user or not verify_password(password, user.get("password_hash", "")):
-            if user is not None:
-                attempts = int(user.get("failed_attempts", 0)) + 1
-                user["failed_attempts"] = attempts
-                if attempts >= LOGIN_MAX_ATTEMPTS:
-                    if attempts >= (LOGIN_MAX_ATTEMPTS * 2):
-                        lock_seconds = max(LOGIN_LOCK_SECONDS, 1800)
+                if user is not None and float(user.get("lock_until_ts", 0)) > now_ts:
+                    wait_s = int(float(user.get("lock_until_ts", 0)) - now_ts)
+                    st.error(f"Troppi tentativi. Riprova tra {wait_s}s.")
+                    return False
+
+                if not user or not verify_password(password, user.get("password_hash", "")):
+                    if user is not None:
+                        attempts = int(user.get("failed_attempts", 0)) + 1
+                        user["failed_attempts"] = attempts
+                        if attempts >= LOGIN_MAX_ATTEMPTS:
+                            lock_seconds = max(LOGIN_LOCK_SECONDS, 1800) if attempts >= (LOGIN_MAX_ATTEMPTS * 2) else LOGIN_LOCK_SECONDS
+                            user["lock_until_ts"] = now_ts + lock_seconds
+                            st.error("Account temporaneamente bloccato per troppi tentativi.")
+                            logger.warning("Lockout utente=%s tentativi=%s durata=%ss", uname, attempts, lock_seconds)
+                        else:
+                            left = LOGIN_MAX_ATTEMPTS - attempts
+                            st.error(f"Credenziali non valide. Tentativi rimasti: {left}.")
+                        users[user_idx] = user
+                        save_users(users)
                     else:
-                        lock_seconds = LOGIN_LOCK_SECONDS
-                    user["lock_until_ts"] = now_ts + lock_seconds
-                    user["failed_attempts"] = attempts
-                    st.error("Account temporaneamente bloccato per troppi tentativi.")
-                    logger.warning("Lockout utente=%s tentativi=%s durata=%ss", uname, attempts, lock_seconds)
-                else:
-                    left = LOGIN_MAX_ATTEMPTS - attempts
-                    st.error(f"Credenziali non valide. Tentativi rimasti: {left}.")
+                        st.error("Credenziali non valide.")
+                        logger.warning("Login fallito per utente inesistente=%s", uname)
+                    return False
+
+                user["failed_attempts"] = 0
+                user["lock_until_ts"] = 0
                 users[user_idx] = user
                 save_users(users)
-            else:
-                st.error("Credenziali non valide.")
-                logger.warning("Login fallito per utente inesistente=%s", uname)
-            return False
+                logger.info("Login riuscito utente=%s", uname)
+                st.session_state["auth_user"] = user["username"]
+                st.session_state["auth_role"] = user.get("role", "user")
+                st.session_state["vault_unlocked"] = False
+                st.session_state["vault_passphrase"] = ""
+                st.session_state["vault_data"] = _vault_default()
+                st.session_state["last_activity_ts"] = now_ts
+                st.success("Login effettuato.")
+                st.rerun()
 
-        user["failed_attempts"] = 0
-        user["lock_until_ts"] = 0
-        users[user_idx] = user
-        save_users(users)
-        logger.info("Login riuscito utente=%s", uname)
-        st.session_state["auth_user"] = user["username"]
-        st.session_state["auth_role"] = user.get("role", "user")
-        st.session_state["vault_unlocked"] = False
-        st.session_state["vault_passphrase"] = ""
-        st.session_state["vault_data"] = _vault_default()
-        st.session_state["last_activity_ts"] = now_ts
-        st.success("Login effettuato.")
-        st.rerun()
-
-    if ALLOW_SELF_SIGNUP:
-        with st.expander("Crea account utente", expanded=True):
-            if SIGNUP_CAPTCHA_ENABLED and "signup_captcha_answer" not in st.session_state:
-                q, ans = _signup_captcha_question()
-                st.session_state["signup_captcha_question"] = q
-                st.session_state["signup_captcha_answer"] = ans
-            with st.form("signup_form", clear_on_submit=True):
-                new_user = st.text_input("Nuovo username")
-                new_pwd = st.text_input("Nuova password", type="password")
-                captcha_input = ""
-                if SIGNUP_CAPTCHA_ENABLED:
-                    captcha_input = st.text_input(st.session_state.get("signup_captcha_question", "Verifica anti-bot"))
-                submit_signup = st.form_submit_button("Registra")
-            if submit_signup:
-                if len(new_user.strip()) < 3:
-                    st.warning("Username minimo 3 caratteri.")
-                elif any(u.get("username", "").lower() == new_user.strip().lower() for u in users):
-                    st.warning("Username già presente.")
-                elif SIGNUP_CAPTCHA_ENABLED and str(captcha_input).strip() != str(st.session_state.get("signup_captcha_answer", "")):
-                    st.warning("Verifica anti-bot non valida.")
+        with tab_signup:
+            if ALLOW_SELF_SIGNUP:
+                if SIGNUP_CAPTCHA_ENABLED and "signup_captcha_answer" not in st.session_state:
                     q, ans = _signup_captcha_question()
                     st.session_state["signup_captcha_question"] = q
                     st.session_state["signup_captcha_answer"] = ans
-                else:
-                    strong, msg = is_strong_password(new_pwd)
-                    if not strong:
-                        st.warning(msg)
+                with st.form("signup_form", clear_on_submit=True):
+                    new_user = st.text_input("Nuovo username")
+                    new_pwd = st.text_input("Nuova password", type="password")
+                    captcha_input = ""
+                    if SIGNUP_CAPTCHA_ENABLED:
+                        captcha_input = st.text_input(st.session_state.get("signup_captcha_question", "Verifica anti-bot"))
+                    submit_signup = st.form_submit_button("Create account")
+                if submit_signup:
+                    if len(new_user.strip()) < 3:
+                        st.warning("Username minimo 3 caratteri.")
+                    elif any(u.get("username", "").lower() == new_user.strip().lower() for u in users):
+                        st.warning("Username già presente.")
+                    elif SIGNUP_CAPTCHA_ENABLED and str(captcha_input).strip() != str(st.session_state.get("signup_captcha_answer", "")):
+                        st.warning("Verifica anti-bot non valida.")
+                        q, ans = _signup_captcha_question()
+                        st.session_state["signup_captcha_question"] = q
+                        st.session_state["signup_captcha_answer"] = ans
                     else:
-                        users.append({
-                            "username": new_user.strip(),
-                            "password_hash": hash_password(new_pwd),
-                            "role": "user",
-                            "failed_attempts": 0,
-                            "lock_until_ts": 0,
-                            "created_at": datetime.now().isoformat(timespec="seconds"),
-                        })
-                        save_users(users)
-                        if SIGNUP_CAPTCHA_ENABLED:
-                            q, ans = _signup_captcha_question()
-                            st.session_state["signup_captcha_question"] = q
-                            st.session_state["signup_captcha_answer"] = ans
-                        st.success("Account creato. Ora puoi accedere.")
-    else:
-        st.info("Registrazione pubblica disabilitata. Chiedi all'amministratore la creazione dell'account.")
+                        strong, msg = is_strong_password(new_pwd)
+                        if not strong:
+                            st.warning(msg)
+                        else:
+                            users.append({
+                                "username": new_user.strip(),
+                                "password_hash": hash_password(new_pwd),
+                                "role": "user",
+                                "failed_attempts": 0,
+                                "lock_until_ts": 0,
+                                "created_at": datetime.now().isoformat(timespec="seconds"),
+                            })
+                            save_users(users)
+                            if SIGNUP_CAPTCHA_ENABLED:
+                                q, ans = _signup_captcha_question()
+                                st.session_state["signup_captcha_question"] = q
+                                st.session_state["signup_captcha_answer"] = ans
+                            st.success("Account creato. Ora puoi accedere.")
+            else:
+                st.info("Registrazione pubblica disabilitata. Chiedi all'amministratore la creazione dell'account.")
 
-    st.caption("Gli account amministratore sono gestiti separatamente.")
+        st.caption("Gli account amministratore sono gestiti separatamente.")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    render_feature_section()
+    render_preview_section()
+    render_how_it_works()
+    render_landing_footer()
     return False
 
 
@@ -1957,20 +1975,9 @@ def app() -> None:
         st.session_state["vault_data"] = _vault_default()
 
     if not st.session_state["auth_user"]:
-        st.markdown(
-            """
-            <div class='atelier-topbar'>
-                <div class='atelier-logo'>E</div>
-                <div class='atelier-brand'>
-                    <div class='atelier-brand-title'>Evanthè</div>
-                    <div class='atelier-brand-subtitle'>Perfumer House</div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        st.info("Accedi per usare l'app.")
-        st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
+        c1, c2 = st.columns([6, 1])
+        with c2:
+            st.selectbox("Tema", ["Auto", "Chiaro", "Scuro"], key="theme_mode")
         if not admin_ready and not load_users():
             render_bootstrap_admin_panel()
         else:
