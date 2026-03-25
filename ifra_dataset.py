@@ -1,8 +1,15 @@
-"""Backward-compatible exports for IFRA dataset helpers.
+from pathlib import Path
 
-Use :mod:`ifra.dataset` for new imports.
-"""
+import pandas as pd
 
-from ifra.dataset import ALLERGEN_CSV, IFRA_CSV, load_allergens, load_ifra_limits
+BASE = Path(__file__).resolve().parent
+IFRA_CSV = BASE / "data" / "ifra_limits.csv"
+ALLERGEN_CSV = BASE / "data" / "allergens_eu.csv"
 
-__all__ = ["ALLERGEN_CSV", "IFRA_CSV", "load_allergens", "load_ifra_limits"]
+
+def load_ifra_limits() -> pd.DataFrame:
+    return pd.read_csv(IFRA_CSV)
+
+
+def load_allergens() -> pd.DataFrame:
+    return pd.read_csv(ALLERGEN_CSV)
