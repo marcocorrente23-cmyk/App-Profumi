@@ -1,6 +1,8 @@
-import pandas as pd
-from ifra_ui import render_ifra_page
+"""Backward-compatible exports for IFRA page rendering.
 
+Use :mod:`pages.ifra_page` for new imports.
+"""
 
-def render_page(recipe_df: pd.DataFrame):
-    return render_ifra_page(recipe_df)
+from pages.ifra_page import render_page
+
+__all__ = ["render_page"]
